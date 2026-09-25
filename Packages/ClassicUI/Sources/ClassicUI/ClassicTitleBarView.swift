@@ -10,7 +10,18 @@ public final class ClassicTitleBarView: NSView {
         didSet { needsDisplay = true }
     }
 
-    var swallowWidgetOnThisClick = false
+    public var titleIcon: NSImage? {
+        didSet { needsDisplay = true }
+    }
+
+    public var titleIconInitials: String = "" {
+        didSet { needsDisplay = true }
+    }
+
+    /// Fixed-size windows have no zoom box.
+    public var showsZoomWidget = true {
+        didSet { needsDisplay = true }
+    }
 
     private var pressedWidget: ClassicWindowWidget?
 
@@ -35,7 +46,7 @@ public final class ClassicTitleBarView: NSView {
     }
 
     public override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        false
+        true
     }
 
     public override func draw(_ dirtyRect: NSRect) {
@@ -45,42 +56,40 @@ public final class ClassicTitleBarView: NSView {
         fill.setFill()
         bounds.fill()
 
+        ClassicColors.rgb(235, 235, 235).setFill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+        ClassicColors.rgb(138, 138, 138).setFill()
+        NSRect(x: 0, y: bounds.maxY - 2, width: bounds.width, height: 1).fill()
+        tokens.colors.windowBorder.setFill()
+        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
+
         let titleLayout = titleLayout(font: tokens.typography.title)
         drawRidges(active: active, tokens: tokens, clearing: titleLayout?.gap)
         if active {
             drawWidgets(tokens: tokens)
         }
         if let titleLayout {
+            if let iconRect = titleLayout.iconRect {
+                drawTitleIcon(in: iconRect, active: active)
+            }
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: tokens.typography.title,
                 .foregroundColor: active ? tokens.colors.title : tokens.colors.titleInactive,
             ]
-            ClassicDrawing.withCrispText {
-                title.draw(at: titleLayout.origin, withAttributes: attributes)
-            }
+            ClassicDrawing.drawPixelString(
+                title,
+                at: titleLayout.origin,
+                attributes: attributes,
+                in: self
+            )
         }
-
-        tokens.colors.windowBorder.setFill()
-        NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
-        tokens.colors.highlight.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 
     public override func mouseDown(with event: NSEvent) {
         guard let window else { return }
         let point = convert(event.locationInWindow, from: nil)
 
-        if swallowWidgetOnThisClick {
-            swallowWidgetOnThisClick = false
-            if event.clickCount >= 2 {
-                (window as? ClassicWindow)?.toggleWindowShade()
-                return
-            }
-            dragWindow(with: event, window: window)
-            return
-        }
-
-        if window.isKeyWindow, let hit = widget(at: point) {
+        if let hit = widget(at: point) {
             trackWidget(hit, window: window)
             return
         }
@@ -94,9 +103,8 @@ public final class ClassicTitleBarView: NSView {
     }
 
     func widget(at point: NSPoint) -> ClassicWindowWidget? {
-        guard window?.isKeyWindow == true else { return nil }
         if closeRect().contains(point) { return .close }
-        if zoomRect().contains(point) { return .zoom }
+        if showsZoomWidget, zoomRect().contains(point) { return .zoom }
         if collapseRect().contains(point) { return .collapse }
         return nil
     }
@@ -168,41 +176,51 @@ public final class ClassicTitleBarView: NSView {
     }
 
     private func drawRidges(active: Bool, tokens: ClassicAppearance, clearing gap: NSRect?) {
-        let dark = active ? tokens.colors.ridge : tokens.colors.ridgeInactive
-        let light = active ? tokens.colors.ridgeLight : tokens.colors.ridgeInactiveLight
-        var y: CGFloat = 2
-        let maxY = bounds.height - 3
-        var useDark = true
-        let gap = gap?.integral
-        while y <= maxY {
-            (useDark ? dark : light).setFill()
-            let full = NSRect(x: 1, y: y, width: max(0, bounds.width - 2), height: 1)
-            if let gap, full.intersects(gap) {
-                let leftWidth = max(0, gap.minX - full.minX)
-                if leftWidth > 0 {
-                    NSRect(x: full.minX, y: y, width: leftWidth, height: 1).fill()
-                }
-                let rightX = gap.maxX
-                let rightWidth = max(0, full.maxX - rightX)
-                if rightWidth > 0 {
-                    NSRect(x: rightX, y: y, width: rightWidth, height: 1).fill()
-                }
-            } else {
-                full.fill()
+        let ridge = active ? tokens.colors.ridge : tokens.colors.ridgeInactive
+        let metrics = tokens.metrics
+        let y = ((bounds.height - metrics.widgetSize) / 2).rounded(.down)
+        let left = closeRect().maxX + 1
+        let right = zoomRect().minX - metrics.widgetGap
+        guard right > left else { return }
+        let band = NSRect(x: left, y: y, width: right - left, height: metrics.widgetSize)
+        if let gap {
+            let leftWidth = min(band.width, max(0, gap.minX - band.minX))
+            if leftWidth > 2 {
+                ClassicBezel.drawTitleBarPicker(
+                    in: NSRect(x: band.minX, y: band.minY, width: leftWidth, height: band.height),
+                    ridgeCount: metrics.titleBarRidgeCount,
+                    ridgePitch: metrics.titleBarRidgePitch,
+                    ridge: ridge
+                )
             }
-            useDark.toggle()
-            y += 1
+            let rightX = max(band.minX, gap.maxX)
+            let rightWidth = band.maxX - rightX
+            if rightWidth > 2 {
+                ClassicBezel.drawTitleBarPicker(
+                    in: NSRect(x: rightX, y: band.minY, width: rightWidth, height: band.height),
+                    ridgeCount: metrics.titleBarRidgeCount,
+                    ridgePitch: metrics.titleBarRidgePitch,
+                    ridge: ridge
+                )
+            }
+        } else {
+            ClassicBezel.drawTitleBarPicker(
+                in: band,
+                ridgeCount: metrics.titleBarRidgeCount,
+                ridgePitch: metrics.titleBarRidgePitch,
+                ridge: ridge
+            )
         }
     }
 
     private func drawWidgets(tokens: ClassicAppearance) {
-        let fill = tokens.colors.titleBarFill
-        for widget in [ClassicWindowWidget.close, .zoom, .collapse] {
-            let rect = rect(for: widget).insetBy(dx: -2, dy: -2)
-            fill.setFill()
-            rect.fill()
+        var widgets: [ClassicWindowWidget] = [.close, .collapse]
+        if showsZoomWidget {
+            widgets.append(.zoom)
+        }
+        for widget in widgets {
             ClassicBezel.drawWindowWidget(
-                in: self.rect(for: widget),
+                in: rect(for: widget),
                 kind: widget,
                 pressed: pressedWidget == widget,
                 flipped: isFlipped,
@@ -211,18 +229,74 @@ public final class ClassicTitleBarView: NSView {
         }
     }
 
-    private func titleLayout(font: NSFont) -> (origin: NSPoint, gap: NSRect)? {
+    private var showsTitleIcon: Bool {
+        titleIcon != nil || !titleIconInitials.isEmpty
+    }
+
+    private var titleIconSize: CGFloat { 13 }
+
+    private func drawTitleIcon(in rect: NSRect, active: Bool) {
+        let inset = rect.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(ovalIn: inset)
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        if let titleIcon {
+            titleIcon.draw(
+                in: inset,
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1,
+                respectFlipped: true,
+                hints: nil
+            )
+        } else {
+            NSColor(calibratedWhite: 0.75, alpha: 1).setFill()
+            inset.fill()
+            let letter = String(titleIconInitials.prefix(1)).uppercased()
+            let font = ClassicTypography.charcoal(ofSize: 8)
+            let color = active
+                ? ClassicColors.standard.bodyText
+                : ClassicColors.standard.disabledText
+            let size = letter.size(withAttributes: [.font: font])
+            ClassicDrawing.drawPixelString(
+                letter,
+                at: NSPoint(x: inset.midX - size.width / 2, y: inset.midY - size.height / 2),
+                attributes: [.font: font, .foregroundColor: color],
+                in: self
+            )
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.black.setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+
+    private func titleLayout(font: NSFont) -> (origin: NSPoint, gap: NSRect, iconRect: NSRect?)? {
         let text = title
-        guard !text.isEmpty else { return nil }
-        let origin = ClassicDrawing.originForCapCenteredText(text, font: font, in: bounds)
-        let width = ceil(text.size(withAttributes: [.font: font]).width)
+        guard !text.isEmpty || showsTitleIcon else { return nil }
+        let textWidth = text.isEmpty ? 0 : ceil(text.size(withAttributes: [.font: font]).width)
+        let iconExtra: CGFloat = showsTitleIcon ? titleIconSize + 4 : 0
+        let groupWidth = iconExtra + textWidth
+        let groupX = ((bounds.width - groupWidth) / 2).rounded(.down)
+        var iconRect: NSRect?
+        if showsTitleIcon {
+            iconRect = NSRect(
+                x: groupX,
+                y: ((bounds.height - titleIconSize) / 2).rounded(.down),
+                width: titleIconSize,
+                height: titleIconSize
+            )
+        }
+        let textX = groupX + iconExtra
+        let origin = NSPoint(x: textX, y: ClassicDrawing.capCenteredDrawY(font: font, in: bounds))
+        let gapMinX = groupX - 4
         let gap = NSRect(
-            x: origin.x - 4,
+            x: gapMinX,
             y: (bounds.midY - font.capHeight / 2).rounded(.down) - 1,
-            width: width + 8,
-            height: ceil(font.capHeight) + 2
+            width: groupWidth + 8,
+            height: max(titleIconSize, ceil(font.capHeight) + 2)
         )
-        return (origin, gap)
+        return (origin, gap, iconRect)
     }
 
     private func rect(for widget: ClassicWindowWidget) -> NSRect {
@@ -243,7 +317,7 @@ public final class ClassicTitleBarView: NSView {
         let metrics = appearanceTokens.metrics
         let y = ((bounds.height - metrics.widgetSize) / 2).rounded(.down)
         return NSRect(
-            x: bounds.width - metrics.widgetInset - metrics.widgetSize,
+            x: bounds.width - metrics.widgetTrailingInset - metrics.widgetSize,
             y: y,
             width: metrics.widgetSize,
             height: metrics.widgetSize

@@ -1,0 +1,219 @@
+import AppKit
+import Carbon.HIToolbox
+import Foundation
+import GameController
+import simd
+
+struct GameInputState {
+    var forward = false
+    var reverse = false
+    var steerLeft = false
+    var steerRight = false
+    var fire = false
+    var jump = false
+    var jumpHeld = false
+    var recover = false
+    var toggleCamera = false
+    var enterVehicle = false
+    var grenadeHeld = false
+    var grenadeReleased = false
+    var airstrikeHeld = false
+    var zombiePressed = false
+    var startPressed = false
+    var mouseDelta = SIMD2<Float>.zero
+    var paused = false
+    var mouseCaptured = false
+}
+
+/// Relative mouse/keyboard polling for tank heading. Prefers GCKeyboard / GCMouse.
+final class GameInput {
+    private(set) var state = GameInputState()
+    private var keys = Set<UInt16>()
+    private var edgeKeys = Set<UInt16>()
+    private var pendingMouse = SIMD2<Float>.zero
+    private var jumpHeldLatch = false
+    private var grenadeWasHeld = false
+    private var mouseFire = false
+    private var observers: [NSObjectProtocol] = []
+    private var hookedMice = Set<ObjectIdentifier>()
+    /// GCMouse handlers can fire off the main thread; protect shared input state.
+    private let lock = NSLock()
+
+    init() {
+        observeDevices()
+        hookMouse(GCMouse.current)
+    }
+
+    deinit {
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    func noteKeyDown(_ keyCode: UInt16) {
+        var shouldReleaseMouse = false
+        lock.lock()
+        if !keys.contains(keyCode) {
+            edgeKeys.insert(keyCode)
+        }
+        keys.insert(keyCode)
+        if keyCode == UInt16(kVK_Escape) {
+            shouldReleaseMouse = state.mouseCaptured
+            if shouldReleaseMouse {
+                state.mouseCaptured = false
+                mouseFire = false
+            }
+            state.paused.toggle()
+        }
+        lock.unlock()
+        if shouldReleaseMouse {
+            NSCursor.unhide()
+            CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
+        }
+    }
+
+    func noteKeyUp(_ keyCode: UInt16) {
+        lock.lock()
+        keys.remove(keyCode)
+        lock.unlock()
+    }
+
+    func addMouseDelta(dx: Float, dy: Float) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard state.mouseCaptured, !state.paused else { return }
+        pendingMouse.x += dx
+        pendingMouse.y += dy
+    }
+
+    func noteMouseFire(_ down: Bool) {
+        lock.lock()
+        mouseFire = down
+        lock.unlock()
+    }
+
+    func captureMouse() {
+        lock.lock()
+        state.mouseCaptured = true
+        state.paused = false
+        lock.unlock()
+        NSCursor.hide()
+        CGAssociateMouseAndMouseCursorPosition(boolean_t(0))
+        hookMouse(GCMouse.current)
+    }
+
+    func releaseMouse() {
+        lock.lock()
+        state.mouseCaptured = false
+        mouseFire = false
+        lock.unlock()
+        NSCursor.unhide()
+        CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
+    }
+
+    func beginFrame() -> GameInputState {
+        lock.lock()
+        defer { lock.unlock() }
+
+        func held(_ hid: UInt16) -> Bool {
+            keys.contains(hid)
+        }
+
+        state.forward = held(UInt16(kVK_ANSI_W)) || held(UInt16(kVK_UpArrow))
+        state.reverse = held(UInt16(kVK_ANSI_S)) || held(UInt16(kVK_DownArrow))
+        state.steerLeft = held(UInt16(kVK_ANSI_A)) || held(UInt16(kVK_LeftArrow))
+        state.steerRight = held(UInt16(kVK_ANSI_D)) || held(UInt16(kVK_RightArrow))
+
+        let space = held(UInt16(kVK_Space))
+        let click = mouseFire && state.mouseCaptured
+        let grenade = held(UInt16(kVK_ANSI_G)) && !state.paused
+        state.grenadeHeld = grenade
+        state.grenadeReleased = grenadeWasHeld && !grenade
+        grenadeWasHeld = grenade
+        state.fire = (space || click) && !state.paused && !grenade
+
+        let jumpNow = held(UInt16(kVK_Shift)) && !state.paused
+        state.jumpHeld = jumpNow
+        state.jump = jumpNow && !jumpHeldLatch
+        jumpHeldLatch = jumpNow
+
+        state.toggleCamera = edgeKeys.contains(UInt16(kVK_ANSI_C))
+        state.recover = edgeKeys.contains(UInt16(kVK_ANSI_R))
+        state.enterVehicle = edgeKeys.contains(UInt16(kVK_ANSI_F))
+        state.airstrikeHeld = held(UInt16(kVK_ANSI_X)) && !state.paused
+        state.zombiePressed = edgeKeys.contains(UInt16(kVK_ANSI_Z)) && !state.paused
+        state.startPressed =
+            edgeKeys.contains(UInt16(kVK_Space))
+            || edgeKeys.contains(UInt16(kVK_Return))
+            || edgeKeys.contains(UInt16(kVK_ANSI_KeypadEnter))
+
+        state.mouseDelta = pendingMouse
+        pendingMouse = .zero
+        edgeKeys.removeAll()
+        return state
+    }
+
+    func clearHeld() {
+        lock.lock()
+        keys.removeAll()
+        edgeKeys.removeAll()
+        pendingMouse = .zero
+        mouseFire = false
+        jumpHeldLatch = false
+        grenadeWasHeld = false
+        state.forward = false
+        state.reverse = false
+        state.steerLeft = false
+        state.steerRight = false
+        state.fire = false
+        state.jump = false
+        state.jumpHeld = false
+        state.enterVehicle = false
+        state.grenadeHeld = false
+        state.grenadeReleased = false
+        state.airstrikeHeld = false
+        state.zombiePressed = false
+        state.startPressed = false
+        state.mouseDelta = .zero
+        lock.unlock()
+    }
+
+    func tearDown() {
+        releaseMouse()
+        clearHeld()
+        lock.lock()
+        state.paused = false
+        lock.unlock()
+    }
+
+    private func observeDevices() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: .GCMouseDidConnect,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            self?.hookMouse(note.object as? GCMouse)
+        })
+        observers.append(center.addObserver(
+            forName: .GCKeyboardDidConnect,
+            object: nil,
+            queue: .main
+        ) { _ in })
+    }
+
+    private func hookMouse(_ mouse: GCMouse?) {
+        guard let mouse else { return }
+        let id = ObjectIdentifier(mouse)
+        lock.lock()
+        let already = hookedMice.contains(id)
+        if !already { hookedMice.insert(id) }
+        lock.unlock()
+        guard !already else { return }
+
+        mouse.mouseInput?.mouseMovedHandler = { [weak self] _, dx, dy in
+            self?.addMouseDelta(dx: Float(dx), dy: Float(dy))
+        }
+        mouse.mouseInput?.leftButton.pressedChangedHandler = { [weak self] _, _, pressed in
+            self?.noteMouseFire(pressed)
+        }
+    }
+}

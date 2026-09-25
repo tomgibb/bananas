@@ -1,0 +1,297 @@
+{
+  "_comment": "BananaWars player-facing language. Grouped by event. Rebuild after edits. Placeholders: {frozen} {startingDebt} {holdBonus} {lootValue} {good} {qty} {price} {amount} {cash} {debt} {location} {oldPrice} {newPrice} {quote} {hold} {bonus} {suits} {dumped} {money} {suitLine}",
+  "intro": [
+    "Hunts Point. Diesel, ice, and a Company note with your name on it.",
+    "31 days. Ten kinds of produce. Frozen bananas float — except at the Banana Stand ({frozen}).",
+    "Vegans annoy you. Nobody shoots.",
+    "Jet the boroughs. Sometimes the van has other plans."
+  ],
+  "help": {
+    "title": "BananaWars — How it works",
+    "rules": [
+      "31 days. Buy low, sell high, Jet between markets. Prices re-roll every Jet.",
+      "Canal Street: asian-marked produce runs cheap, everything else dear. KeyFood mid-range. Community Garden softer. Other markets use the full band. No stall stocks every SKU; 1–7 are always the same Jet numbers.",
+      "Price events: bottomed out, all-time high, flooded aisle, health-inspection bust. Dropped stashes, the old lady's tip, muggings, Company visits.",
+      "The Company is the bank. Debt starts at {startingDebt}, ~10% interest each Jet. They visit the van. You P>ay at Hunts Point or the Banana Stand.",
+      "Heat: vegans at every market except the Banana Stand. L>isten, R>un, or B>ribe. They take fruit. No guns.",
+      "Banana Stand (~1/6 Jets): frozen bananas locked at {frozen}; first suit is always $1,000, then Gob's quote is the coat on the list (buy/sell at that number). Stack up to 3 suits for +{holdBonus} hold. ~{lootValue} produce into your cooler.",
+      "Keys: B>uy S>ell D>ump J>et P>ay N>ew. H>elp is on the left."
+    ],
+    "produce": {
+      "fingerLimes": "Tiny citrus fingers full of pearl-like juice vesicles. Cheap filler SKU; Canal Street loves them.",
+      "fiddleheads": "Young fern shoots, coiled like a violin scroll. Foraged / seasonal vibe; prices swing with whoever found a patch.",
+      "hornedMelon": "Spiky orange melon (kiwano) with cucumber-lime pulp. Mid-tier weird; asian markets move it.",
+      "rambutan": "Hairy red lychee cousin. Soft white flesh. Canal Street often undercuts.",
+      "romanesco": "Fractal green cauliflower. Instagram vegetable. Non-asian, so Canal Street overcharges.",
+      "buddhasHand": "Citrus that looks like a hand. Zest and perfume more than juice. Fancy-aisle swings.",
+      "wasabiRhizomes": "Real wasabi root (not green toothpaste). Expensive, fragile chain; big upside on spikes.",
+      "ackee": "Jamaican fruit — deadly if unripe. High risk / high ticket. Dump it if it hisses.",
+      "durian": "King of fruit, smell of a crime scene. Top-shelf arbitrage when someone suddenly needs it.",
+      "frozenBananas": "The serious money. Floats $2k–$25k in markets; always {frozen} at the Banana Stand. Raises heat."
+    }
+  },
+  "stand": {
+    "toastTitle": "You've made it to the banana stand.",
+    "toastBody": "There's always money in the banana stand.",
+    "hijack": "The van would not go to {location}. It went to the Banana Stand.",
+    "loot": "The Stand slipped you {qty} {good} (~{amount}). Into the coat.",
+    "lootFull": "The Stand tried to slip you produce. Your coat was already a crime scene.",
+    "frozenAlways": "Frozen bananas: {frozen} a pop. Always. Here.",
+    "wearing": "Wearing {suits}. Next coat: +{bonus} hold.",
+    "suitTiers": [
+      {
+        "price": 1000,
+        "quote": "Yeah, like I'm going to spill coffee all over this $1,000 suit! COME ON!"
+      },
+      {
+        "price": 4000,
+        "quote": "Yeah, the guy wearing the $4,000 suit is holding the elevator for the guy who doesn't make that in four months. COME ON!"
+      },
+      {
+        "price": 5000,
+        "quote": "Yeah, like I'm going to take a whiz through this $5,000 suit! COME ON!"
+      },
+      {
+        "price": 6300,
+        "quote": "Yeah, like I'm going to do anything in this $6,300 suit! COME ON!"
+      }
+    ],
+    "suitOverflow": "Yeah, like I'm going to risk this {price} suit! COME ON!",
+    "suitOnRack": "{quote}",
+    "suitBought": "Bought the suit for {price}. +{bonus} pockets. Hold {hold}.",
+    "suitSold": "Sold a suit for {price}. Same number as the quote. COME ON!",
+    "suitDumped": "Without the extra pockets, {dumped} hit the floor.",
+    "suitLeft": "You left without buying at {oldPrice}. Next Stand visit climbs again.",
+    "suitAlready": "Three suits. Gob is out of pockets.",
+    "suitGone": "That suit is gone. Come back. It will cost more.",
+    "suitTooPoor": "The suit wants {price}. You have {cash}.",
+    "suitWrongPlace": "Suits are a Banana Stand situation.",
+    "suitSellWrongPlace": "You sell suits back at the Banana Stand.",
+    "suitNotWearing": "You aren't wearing a suit.",
+    "suitLineNone": "No suit. The Stand remembers.",
+    "suitLineWearing": "Still wearing {suits}."
+  },
+  "company": {
+    "_comment": "The bank. P>ay at Hunts Point or the Banana Stand. They also visit the van.",
+    "pay": "Paid the Company {amount}. Debt {debt}.",
+    "payWrongPlace": "The Company collects at Hunts Point — and at the Banana Stand.",
+    "payClean": "The note is clean. They hate that.",
+    "payBroke": "You're paying with charm. Charm is not cash.",
+    "interest": "The Company added {amount} interest. Debt {debt}.",
+    "visit": [
+      "The Company found your van. A man in a grey windbreaker didn't say his name. He didn't have to.",
+      "Two collectors on the loading dock. Notebook. Your name. The note.",
+      "A grey sedan idled until you noticed it. Then a man walked over with a polite amount of threat.",
+      "They visited. Not a pamphlet. Not vegans. The Company."
+    ],
+    "visitCollect": "They took {amount} off the note. Cash {cash}. Debt {debt}.",
+    "visitBroke": "They looked at your pockets. Empty. The note stays. They will visit again.",
+    "takeover": "The Company took the stand. The note was heavier than the van."
+  },
+  "prices": {
+    "bottomed": "{good} prices have bottomed out!",
+    "high": "{good} is at an all-time high!",
+    "flooded": "Dealers flooded the block with {good}. The aisle is a landslide.",
+    "bust": "Health inspection swept the borough. {good} is suddenly scarce — and dear."
+  },
+  "street": {
+    "foundCrate": "Someone dropped {qty} {good}. You picked them up.",
+    "foundCrateNoRoom": "Someone dropped {good}. Your cooler was full. You left them.",
+    "foundCash": "Loose cash on the sidewalk: {amount}. You practiced civic blindness.",
+    "muggingFruit": "A dude from the alley hit the van. He wanted crates, not a conversation.",
+    "muggingCash": "A dude from the alley lifted {amount} before you could argue.",
+    "muggingEmpty": "A dude from the alley patted you down, found nothing, and left disappointed.",
+    "tipOff": [
+      "A crazy old lady in a raincoat whispered: purity patrol tomorrow. You felt less lucky already.",
+      "A tipster with three coats said vegans were staging on your next Jet. He wanted a grape. You owed him a grape.",
+      "Someone under a bridge drew a map of tomorrow's annoyance. Tip received."
+    ],
+    "produceDoctor": "A holistic produce doctor charged {amount} to shine a penlight at your durian. Diagnosis: fruit.",
+    "produceDoctorBroke": "A produce doctor offered a free consult. The consult was a pamphlet."
+  },
+  "heat": {
+    "vegan": {
+      "prompt": "Will you L>isten, R>un, or B>ribe?",
+      "bribePaid": "Bribe {amount}.",
+      "bribeBounced": "Bribe {amount}. It bounced.",
+      "bribeShort": "You offered {cash}. They wanted {amount}. Math happened.",
+      "took": {
+        "fruit": "They walked off with {qty} {good}.",
+        "cash": "They took {amount} while explaining quinoa.",
+        "nothing": "They took a pamphlet. You did not have a pamphlet. Awkward for everyone."
+      },
+      "scenes": {
+        "1": {
+          "line": "A vegan starts swinging their tote bag at you. You're not sure why. What you gonna do about it?",
+          "listen": {
+            "rant": [
+              "The tote said LOCAL. The swing said otherwise. Milk is mucus, she said, between backhands. Bananas are a colonial dessert. Frozen is a crime scene. You asked why the tote. She said the tote was a boundary. The boundary had canvas weight.",
+              "She blocked the freezer with the tote, then used it like a mace. Clipboard, zine, a poem about your mother, a follow-up poem about the first poem. Someone behind her whispered I hear you to a bag of kale."
+            ],
+            "ok": [
+              "She lowered the tote. You had witnessed the tote. Witnessing counted. The cooler stayed out of range.",
+              "The tote became a hug. Absolution adjacent. Inventory intact."
+            ],
+            "fail": [
+              "The tote connected. She called it a teachable moment. The lesson was your fruit.",
+              "She said you heard her but did not hold her. Then the tote held your fruit."
+            ]
+          },
+          "run": {
+            "ok": [
+              "You ducked. The tote hit a parking meter. She formed a concern circle with the meter. You were already gone.",
+              "You ran. She had opinions about fleeing a tote. The tote does not sprint. You do."
+            ],
+            "fail": [
+              "The tote had a surprising radius. You ate canvas. They ate fruit.",
+              "You slipped. The tote did not. Inventory loss, with canvas."
+            ]
+          },
+          "bribe": {
+            "ok": [
+              "You stuffed the cash in the tote. She called it a donation to the bag's journey. The swinging stopped.",
+              "The tote accepted the envelope. Praxis, she said. The cooler stayed yours."
+            ],
+            "fail": [
+              "The tote spat the envelope back. Dirty capitalism, and also not enough. Then it took fruit.",
+              "She counted twice, wept once, and loaded the tote from your cooler."
+            ]
+          }
+        },
+        "2": {
+          "line": "A drum circle encircles you. Their chanting is menacing. You must act fast.",
+          "listen": {
+            "rant": [
+              "The downbeat was your carbon. Someone had a djembe and a grievance. They chanted FRO-ZEN, then CO-LO-NIAL, then a government name they had invented for you. A cowbell asked how this made you feel. You said cold. They wrote transformation.",
+              "They thanked the crate for its journey, in 7/8. Frozen is violence. Selling is violence. Your shoes are violence. Your shoes were fine. The chant did not care."
+            ],
+            "ok": [
+              "The rhythm resolved. The circle opened. Your cooler, regrettably, remained yours.",
+              "They thanked you for listening. They did not thank your fruit. The cowbell let you pass."
+            ],
+            "fail": [
+              "The downbeat was your cooler. Democracy in 7/8. You lost the vote and the fruit.",
+              "The circle voted. You lost. They kept the beat and a crate."
+            ]
+          },
+          "run": {
+            "ok": [
+              "You broke the circle like a bad fill. They were still counting in. You were on the avenue.",
+              "You dropped a zine as a decoy. They sat down to annotate the rhythm. Escape: grade A."
+            ],
+            "fail": [
+              "Someone had a cowbell AND hands. You slipped the rhythm. They kept the fruit.",
+              "You ran in 4/4. They were in 7/8. They caught the offbeat and your crates."
+            ]
+          },
+          "bribe": {
+            "ok": [
+              "You bought the drum circle a snack. They called it seed money. The chanting got friendlier, which was worse, but the crates stayed.",
+              "Cash became a cowbell fund. Peace was overpriced. Peace held."
+            ],
+            "fail": [
+              "They drummed the envelope into compost. Too thin for the earth. Then they took fruit for the downbeat.",
+              "The cowbell counted the cash twice and emptied a corner of your cooler in time."
+            ]
+          }
+        },
+        "3": {
+          "line": "Someone wearing only hemp undies says you owe the earth an apology. What's next?",
+          "listen": {
+            "rant": [
+              "The earth, he said, had not consented to ice. Your crates were a confession. The undies were a manifesto. He wanted you to sit with that. You sat. The hemp sat. The earth did not RSVP.",
+              "He asked if the oats had consented. Then if consent was a Western construct. He did not blink. A bee landed on the hemp. He thanked the bee. He did not thank you."
+            ],
+            "ok": [
+              "You apologized to a pothole. He called it growth. You left before growth launched a Substack. Fruit intact.",
+              "He hugged the air near you. The earth, apparently, accepted. Inventory intact."
+            ],
+            "fail": [
+              "The apology wasn't authentic. He could tell. Reparations were fruit. He took them for the soil.",
+              "He said listening was not agreeing. The cooler became an offering. The earth did not send a receipt."
+            ]
+          },
+          "run": {
+            "ok": [
+              "You did not look back. Hemp is not built for sprints. The earth can wait.",
+              "A compost bin, a side gate, a new personality. The undies did not follow."
+            ],
+            "fail": [
+              "He was faster than the outfit suggested. Accountability, he said, has legs. So did your inventory, briefly.",
+              "You ran. He had opinions about fleeing an apology. He also had your fruit."
+            ]
+          },
+          "bribe": {
+            "ok": [
+              "You paid an earth tax into his palm. He blessed the envelope. The undies stayed. So did the cooler.",
+              "Cash became an offering. He forgot which crate was the sin. Miracle of filing."
+            ],
+            "fail": [
+              "The earth, via the hemp, rejected the cash as dirty. Then it took fruit for healing.",
+              "He counted twice, wept once, and called the missing crates a successful apology."
+            ]
+          }
+        },
+        "4": {
+          "line": "The community garden junta didn't like that you threw their flyer away. What do you do?",
+          "listen": {
+            "rant": [
+              "The flyer was sacred. You littered. The board will hear this. He listed every pesticide by nickname. Your fiddleheads had colonial energy. The workshop had a sliding scale. The scale did not slide in your favor.",
+              "She explained the flyer was a living document. Throwing it away was late-stage. She wanted you to sit with that. You sat. The crate sat. The junta did not move."
+            ],
+            "ok": [
+              "You took a new flyer. They adjourned. Your cooler was not on the minutes.",
+              "They thanked you for listening. They did not thank your fruit. The gavel dismissed you."
+            ],
+            "fail": [
+              "Emergency session. The cooler became exhibit A. The junta voted. You lost. They took fruit for the beds.",
+              "She said you heard her but did not hold the flyer. Then she held your fruit."
+            ]
+          },
+          "run": {
+            "ok": [
+              "Side gate, compost pile, new personality. The gavel hit an empty crate.",
+              "You ran. They formed a concern circle about your cardio and the bylaws. You were already on the avenue."
+            ],
+            "fail": [
+              "The garden fence was art. Art was a wall. They had the gate keys and your fruit.",
+              "You slipped on a spilled smoothie sample by the beds. Irony wrote itself. So did the inventory loss."
+            ]
+          },
+          "bribe": {
+            "ok": [
+              "You called it a donation to the garden. They called it praxis. The flyer incident was tabled.",
+              "They took the envelope, blessed it, and forgot the flyer. Miracle of filing."
+            ],
+            "fail": [
+              "They called the cash dirty capitalism and also not a replacement flyer. Then they took fruit for the cause.",
+              "The junta counted twice, wept once, and emptied a corner of your cooler into the beds."
+            ]
+          }
+        }
+      }
+    }
+  },
+  "endings": {
+    "kingpin": [
+      "Day 31. The markets flinch when your van idles.",
+      "You are a Kingpin. Net {money}. {suitLine}"
+    ],
+    "produceMagnate": [
+      "Day 31. People return your calls. Some of them are afraid.",
+      "Produce Magnate. Net {money}. {suitLine}"
+    ],
+    "marketDipper": [
+      "Day 31. You have a route and a rumor.",
+      "Market Dipper. Net {money}. {suitLine}"
+    ],
+    "crateRunner": [
+      "Day 31. You still smell like the dock. That's not nothing.",
+      "Crate Runner. Net {money}. {suitLine}"
+    ],
+    "cartKid": [
+      "Day 31. The Company still has the note. You still have a cart.",
+      "Cart Kid. Net {money}. {suitLine}"
+    ]
+  }
+}

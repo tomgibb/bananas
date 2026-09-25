@@ -1,0 +1,60 @@
+{
+  "originHash" : "499d59e7e8c9ebf67d2beea13677c12528354a8e91fd53193e05df9b429bed2e",
+  "pins" : [
+    {
+      "identity" : "cocoaasyncsocket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/CocoaAsyncSocket.git",
+      "state" : {
+        "revision" : "dbdc00669c1ced63b27c3c5f052ee4d28f10150c",
+        "version" : "7.6.5"
+      }
+    },
+    {
+      "identity" : "cocoalumberjack",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CocoaLumberjack/CocoaLumberjack.git",
+      "state" : {
+        "revision" : "c5f2ed4d219866117e135cf648180dc7b66739d3",
+        "version" : "3.9.1"
+      }
+    },
+    {
+      "identity" : "kissxml",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/KissXML.git",
+      "state" : {
+        "revision" : "990cdef080213b5a3f0d9709b845d553bd3ddb97",
+        "version" : "5.3.3"
+      }
+    },
+    {
+      "identity" : "libidn-framework",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/chrisballinger/libidn-framework.git",
+      "state" : {
+        "revision" : "fc2700ce83a279ac121aa9f59eedacfadd24ab5b",
+        "version" : "1.35.1"
+      }
+    },
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log",
+      "state" : {
+        "revision" : "3ffafb9722d5d918c614feb496c8789a3b59d222",
+        "version" : "1.15.0"
+      }
+    },
+    {
+      "identity" : "xmppframework",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/XMPPFramework.git",
+      "state" : {
+        "revision" : "76969d13e84a9b04359b761a5b49f3ccdbef6794",
+        "version" : "4.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

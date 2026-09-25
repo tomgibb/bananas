@@ -1,6 +1,6 @@
 import AppKit
 
-/// Shared token set consumed by Classic controls. Not a theme engine.
+/// The Mac OS 9 Platinum theme. One kit — not a pile of optional tokens.
 public struct ClassicAppearance: Equatable {
     public var colors: ClassicColors
     public var metrics: ClassicMetrics

@@ -1,0 +1,25 @@
+---
+description: Banana Blaster is always 1998 Battlezone, never 1980 vector arcade
+globs: Packages/BananaBlaster/**/*
+alwaysApply: true
+---
+
+# Banana Blaster = Battlezone 98
+
+Visual and design reference is **Activision Battlezone (1998) / Battlezone 98 Redux**, not Atari Battlezone (1980).
+
+Do:
+
+- Textured 3D terrain (dust, rock, hills), outdoor lighting, sky with stars/planet
+- Solid meshes and PBR/Blinn materials; the Meshy banana tank stays textured
+- HUD is the banana tank's cockpit: yellow peel, black gun housings, white headlamps, 98-style radar/scrap/weapon layout. Do not call the vehicle a "buggy".
+- Chase cam by default so the vehicle sits in frame; cockpit is optional (C)
+- Enemies as fruit tanks that move and shoot
+- Mouse turns the hull; mouse Y pitches the turret. Depression can hit the ground a short way in front of the tank; elevation is modest, not sky. W/S throttle; A/D strafe (crab-walk). D strafes left to match the flipped mapping. Player shots are bananas that converge on the reticle.
+- Hold G to lob a peel grenade out of the banana tail; a ground circle shows the landing spot and grows with charge.
+
+Do not:
+
+- Black-void green wireframe worlds, `fillMode = .lines` as the look, vector-monitor bezels, or “arcade cabinet CRT” restyles
+- Rewriting the toy as 1980 Battlezone, a generic neon void, or a new engine unless the user asks
+- Calling the player vehicle a "buggy"

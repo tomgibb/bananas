@@ -1,0 +1,416 @@
+<!doctype html>
+<html>
+  <head>
+    <title>{{TITLE}}</title>
+    <style>
+      @font-face {
+        font-family: "Charcoal";
+        src: url("Charcoal.ttf") format("truetype");
+      }
+      @font-face {
+        font-family: "Pixelta";
+        src: url("Pixelta.ttf") format("truetype");
+      }
+            @font-face {
+              font-family: "Antilag";
+              src: url("Antilag.ttf") format("truetype");
+            }
+            @font-face {
+              font-family: "BananaNeue";
+              src: url("BananaNeue-Regular.otf") format("opentype");
+              font-weight: normal;
+            }
+            @font-face {
+              font-family: "BananaNeue";
+              src: url("BananaNeue-Bold.otf") format("opentype");
+              font-weight: bold;
+            }
+            @font-face {
+              font-family: "DigiGroteskBoldCondensed";
+              src: url("DigiGroteskBoldCondensed.ttf") format("truetype");
+            }
+            @font-face {
+              font-family: "Geneva";
+              src: url("Geneva.otf") format("opentype");
+            }
+            @font-face {
+              font-family: "ChicagoFLF";
+              src: url("ChicagoFLF.ttf") format("truetype");
+            }
+
+
+            body {
+              margin: 0 auto;
+              padding: 14px;
+              max-width: 400px;
+              background: {{PAGE_BG}};
+              color: #262626;
+              /* font-family: serif; */
+              font-weight: normal;
+              font-size: 20px;
+              line-height: 1.2;
+              -webkit-font-smoothing: none;
+              word-break: break-word;
+              overflow-wrap: anywhere;
+              text-align: center;
+              box-sizing: border-box;
+            /* Remove all font-smoothing and force no antialiasing */
+            -webkit-font-smoothing: none !important;
+            -moz-osx-font-smoothing: unset !important;
+            font-smooth: never !important;
+            image-rendering: pixelated !important;
+
+            }
+
+            table {
+              font-size: inherit;
+            }
+
+            .pixelta {
+              font-family: "Pixelta", monospace;
+              font-weight: normal;
+
+            }
+
+            .antilag {
+              font-family: "Antilag", sans-serif;
+              font-weight: normal;
+            }
+
+            .charcoal {
+              font-family: "Charcoal", sans-serif;
+              font-weight: normal;
+            }
+
+            .banananeue {
+              font-family: "BananaNeue", sans-serif;
+              font-weight: normal;
+              letter-spacing: -0.19rem;
+            }
+
+            .banananeue-bold {
+              font-family: "BananaNeue", sans-serif;
+              font-weight: bold;
+            }
+
+            .digigrotesk {
+              font-family: "DigiGroteskBoldCondensed", sans-serif;
+              font-weight: normal;
+              letter-spacing: -0.19rem;
+            }
+
+            .terminus {
+              font-family: "Terminus", monospace;
+              font-weight: normal;
+            }
+
+            .text-sm {
+              font-size: 14px;
+              line-height: 20px;
+            }
+            .text-base {
+              font-size: 16px;
+              line-height: 24px;
+            }
+            .text-lg {
+              font-size: 18px;
+              line-height: 28px;
+            }
+            .text-xl {
+              font-size: 20px;
+              line-height: 28px;
+            }
+            .text-2xl {
+              font-size: 24px;
+              line-height: 32px;
+            }
+            .text-3xl {
+              font-size: 30px;
+              line-height: 36px;
+            }
+            .text-4xl {
+              font-size: 36px;
+              line-height: 40px;
+            }
+            .text-5xl {
+              font-size: 48px;
+              line-height: 1;
+            }
+            .text-6xl {
+              font-size: 60px;
+              line-height: 1;
+            }
+            .text-7xl {
+              font-size: 72px;
+              line-height: 1;
+            }
+
+            h1 {
+              font-size: 42px;
+              font-weight: 900;
+              margin-bottom: 0;
+              margin-top: 0px;
+
+            }
+
+            .avatar {
+              width: 80px;
+              height:80px;
+              border-radius: 100%;
+            }
+
+            :root {
+              --color-black: #000000;
+              --color-white: #ffffff;
+              --color-system-02: #dddddd;
+              --color-system-04: #aaaaaa;
+              --color-system-05: #808080;
+              --color-theme-04: #6666cc;
+              --window-border-size: 1px;
+              --window-padding-size: 6px;
+              --ui-font: "Charcoal", "ChicagoFLF", "Geneva", sans-serif;
+              --ui-font-size: 14px;
+              --hig-button-height: 20px;
+              --hig-button-min-width: 58px;
+              --hig-button-text-padding: 8px;
+            }
+
+            .actions {
+              margin: 8px 0 0;
+              display: flex;
+              flex-direction: row;
+              align-items: center;
+              justify-content: center;
+            }
+
+            .action {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              box-sizing: border-box;
+              text-decoration: none;
+              color: var(--color-black);
+              white-space: nowrap;
+              -webkit-font-smoothing: antialiased !important;
+              font-family: var(--ui-font);
+              font-size: calc(var(--ui-font-size));
+              align-self: center;
+              min-height: var(--hig-button-height);
+              -webkit-user-select: none;
+              box-shadow:
+                inset calc(var(--window-border-size) * -1) calc(var(--window-border-size) * -1) var(--color-system-05),
+                inset calc(var(--window-border-size) * -2) calc(var(--window-border-size) * -2) var(--color-system-04),
+                inset calc(var(--window-border-size) * 1) calc(var(--window-border-size) * 1) var(--color-system-04),
+                inset calc(var(--window-border-size) * 2) calc(var(--window-border-size) * 2) var(--color-white);
+              background-color: var(--color-system-02);
+              border: var(--window-border-size) solid var(--color-black);
+              border-radius: var(--window-padding-size);
+              padding: calc(var(--window-padding-size) / 2 * 1) max(var(--hig-button-text-padding), var(--window-padding-size) * 1);
+              margin: calc(var(--window-padding-size) * 1);
+              accent-color: var(--color-theme-04);
+              min-width: var(--hig-button-min-width);
+            }
+
+            .action.disabled {
+              color: var(--color-system-05);
+              pointer-events: none;
+            }
+
+
+            .profile-table {
+              border-collapse: separate;
+              border-spacing: 0 12px;
+            }
+
+            .friends-table {
+              width: 100%;
+              border-collapse: separate;
+              table-layout: fixed;
+            }
+
+            .friend-tile {
+              display: block;
+              color: inherit;
+              text-decoration: none;
+              cursor: pointer;
+              -webkit-user-select: none;
+              user-select: none;
+              -webkit-user-drag: none;
+            }
+
+            .friend-thumb,
+            .friend-thumb-fallback {
+              width: 50px;
+              height: 50px;
+              display: block;
+              margin: 0 auto 6px;
+              border: 1px solid #262626;
+              object-fit: cover;
+              box-sizing: border-box;
+              border-radius: 100%;
+            }
+
+            .friend-thumb-fallback {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              overflow: hidden;
+              background: #c0c0c0;
+              color: #ffffff;
+              font-family: "Pixelta", monospace;
+              font-size: 24px;
+              line-height: 1;
+              font-weight: normal;
+              text-align: center;
+            }
+
+            .friend-name {
+              font-size: 18px;
+              line-height: 1.2;
+              text-align: center;
+              letter-spacing: 1.2;
+            }
+
+            .blank-friend {
+            }
+
+            .blank-friend-avatar {
+              width: 50px;
+              height: 50px;
+              display: block;
+              margin: 0 auto 6px;
+              background-color: lightgrey;
+              border: 1px dashed #808080;
+              border-radius: 100%;
+              box-sizing: border-box;
+            }
+
+            .blank-friend-name {
+              width: 40px;
+              height: 8px;
+              margin: 0 auto;
+              background-color: #c0c0c0;
+            }
+
+            .profile-link {
+              text-decoration: underline;
+            }
+
+            /* Picked by the Links setting in BananaPublic. */
+            .profile-link.dark {
+              color: #0051ff;
+            }
+
+            .profile-link.light {
+              color: #99ccff;
+            }
+
+            .profile-link[href=""] {
+              display: none;
+            }
+
+            /*
+            h6 {
+              font-size: 16px;
+              margin: 16px 0 8px;
+              text-align: left;
+            }
+
+            .avatar,
+            .avatar-fallback {
+              width: 100px;
+              height: 100px;
+              border: 1px solid #262626;
+              border-radius: 100%;
+              display: block;
+              margin: 0 auto;
+              object-fit: cover;
+              box-sizing: border-box;
+            }
+
+            .avatar-fallback {
+              background: #c0c0c0;
+              line-height: 150px;
+              font-size: 48px;
+            }
+
+            td {
+              border: 1px solid red;
+            }
+            */
+
+            .bleed {border: 1px solid red;}
+    </style>
+    <!-- Last stylesheet so body overrides beat the stock body rule. -->
+    <style id="user-css">{{USER_CSS}}</style>
+  </head>
+  <body
+    bgcolor="{{PAGE_BG}}"
+    text="#262626"
+    link="#262626"
+    vlink="#262626"
+    align="center"
+  >
+    <table
+      cellspacing="0"
+      cellpadding="0"
+      border="0"
+      style="margin: 0 auto"
+      class="profile-table"
+    >
+      <tr align="center">
+        <!-- <td class="avatar"> 
+          
+        </td>
+        <td width="20"></td> -->
+        <td>
+          <img class="avatar" alt="" src="{{AVATAR}}" />
+          <h1 class="pixelta text-4xl">
+            {{DISPLAY_NAME}}
+          </h1>
+          <div class="pixelta text-lg">{{MOOD}}</div>
+          <div class="pixelta text-base">{{LOCATION}}</div>
+          <div class="actions">{{ACTIONS}}</div>
+        </td>
+      </tr>
+      <!--IF:ABOUT-->
+      <tr>
+        <td colspan="3" align="center" class="banananeue text-sm">
+          <div style="letter-spacing: -0.01em; width: 70% !important; line-height: 1.4;">
+            {{ABOUT}}
+          </div>
+        </td>
+      </tr>
+      <!--ENDIF-->
+      <tr>
+        <td colspan="3" align="center" class="pixelta text-xl ">
+          <div
+            style="display: flex; width: 100%; gap: 5%; justify-content: center"
+          >
+            <div class="">My Links:</div>
+            <div class="" style="display: flex; gap: 20px">
+              <div>
+                <a class="profile-link {{LINK_COLOR}}" href="{{LINK_1_URL}}"
+                  >{{LINK_1_NAME}}</a
+                >
+              </div>
+              <div>
+                <a class="profile-link {{LINK_COLOR}}" href="{{LINK_2_URL}}"
+                  >{{LINK_2_NAME}}</a
+                >
+              </div>
+            </div>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="3" align="center" class="pixelta">
+          <div class="text-xl">My Friends:</div>
+          <div class="pixelta text-base" style="width: 80% !important">
+            {{FRIENDS}}
+          </div>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

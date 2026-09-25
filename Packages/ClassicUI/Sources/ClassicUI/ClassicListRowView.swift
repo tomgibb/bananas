@@ -1,6 +1,6 @@
 import AppKit
 
-/// Native table row with OS 9 black selection.
+/// Native table row with Platinum navy selection from the Figma kit.
 public final class ClassicListRowView: NSTableRowView {
     public var appearanceTokens: ClassicAppearance = .standard
 

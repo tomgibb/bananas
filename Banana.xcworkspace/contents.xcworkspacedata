@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace
+   version = "1.0">
+   <FileRef
+      location = "group:App/Whatevski/Whatevski.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ClassicUI">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ChatCore">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ChatMessaging">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ChatPersistence">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ChatXMPP">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/AppPlugins">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/FolderMusicPlayer">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/ProfilePages">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaTime">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaSplit">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaBlaster">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaWars">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaPeel">
+   </FileRef>
+   <FileRef
+      location = "group:Packages/BananaSky">
+   </FileRef>
+</Workspace>

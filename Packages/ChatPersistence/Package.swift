@@ -12,11 +12,22 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../ChatCore"),
+        .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.5.0"),
     ],
     targets: [
         .target(
             name: "ChatPersistence",
-            dependencies: ["ChatCore"]
+            dependencies: [
+                "ChatCore",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
+        ),
+        .testTarget(
+            name: "ChatPersistenceTests",
+            dependencies: [
+                "ChatPersistence",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]
         ),
     ]
 )

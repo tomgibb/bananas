@@ -16,8 +16,16 @@ public final class ClassicChromeView: NSView {
         }
     }
 
+    /// Fixed-size windows have no grow box.
+    public var showsGrowBox = true {
+        didSet { updateGrowBoxVisibility() }
+    }
+
     private let titleHeightConstraint: NSLayoutConstraint
     private let growSizeConstraint: NSLayoutConstraint
+    private var bodyBottomConstraint: NSLayoutConstraint!
+    private var shadedTitleBottomConstraint: NSLayoutConstraint!
+    private var isShaded = false
 
     public var shadedHeight: CGFloat {
         appearanceTokens.metrics.shadedWindowHeight
@@ -45,6 +53,8 @@ public final class ClassicChromeView: NSView {
 
         let border = appearance.metrics.windowBorderWidth
         let frameWidth = appearance.metrics.windowFrameWidth
+        bodyBottomConstraint = bodyView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -frameWidth)
+        shadedTitleBottomConstraint = titleBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -border)
 
         NSLayoutConstraint.activate([
             titleBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: border),
@@ -55,13 +65,27 @@ public final class ClassicChromeView: NSView {
             bodyView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: frameWidth),
             bodyView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -frameWidth),
             bodyView.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
-            bodyView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -frameWidth),
+            bodyBottomConstraint,
 
             growBox.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -border),
             growBox.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -border),
             growSizeConstraint,
             growBox.heightAnchor.constraint(equalTo: growBox.widthAnchor),
         ])
+    }
+
+    public func setShaded(_ shaded: Bool) {
+        isShaded = shaded
+        bodyView.isHidden = shaded
+        updateGrowBoxVisibility()
+        bodyBottomConstraint.isActive = !shaded
+        shadedTitleBottomConstraint.isActive = shaded
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    private func updateGrowBoxVisibility() {
+        growBox.isHidden = isShaded || !showsGrowBox
     }
 
     @available(*, unavailable)
@@ -145,6 +169,9 @@ public final class ClassicGrowBoxView: NSView {
         didSet { needsDisplay = true }
     }
 
+    /// When set, drag resizes so the body keeps this width:height ratio.
+    public var bodyAspectRatio: NSSize?
+
     public override var isFlipped: Bool { true }
     public override var isOpaque: Bool { true }
 
@@ -167,6 +194,8 @@ public final class ClassicGrowBoxView: NSView {
         guard let window, !((window as? ClassicWindow)?.isShaded ?? false) else { return }
         let startScreen = window.convertToScreen(NSRect(origin: event.locationInWindow, size: .zero)).origin
         let startFrame = window.frame
+        let chrome = ClassicMetrics.standard.chromeHeight
+        let ratio = bodyAspectRatio ?? (window as? ClassicWindow)?.bodyAspectRatio
         while let next = window.nextEvent(
             matching: [.leftMouseUp, .leftMouseDragged],
             until: .distantFuture,
@@ -178,10 +207,38 @@ public final class ClassicGrowBoxView: NSView {
             let deltaX = now.x - startScreen.x
             let deltaY = now.y - startScreen.y
             var frame = startFrame
-            frame.size.width = max(window.minSize.width, startFrame.width + deltaX)
-            frame.size.height = max(window.minSize.height, startFrame.height - deltaY)
+            if let ratio, ratio.width > 0, ratio.height > 0 {
+                let minBodyW = window.minSize.width
+                let minBodyH = max(1, window.minSize.height - chrome)
+                let proposedW = startFrame.width + deltaX
+                let proposedBodyH = (startFrame.height - chrome) - deltaY
+                let sideFromW = proposedW
+                let sideFromH = proposedBodyH * (ratio.width / ratio.height)
+                let side: CGFloat
+                if abs(deltaX) >= abs(deltaY) {
+                    side = max(minBodyW, max(minBodyH * (ratio.width / ratio.height), sideFromW))
+                } else {
+                    side = max(minBodyW, max(minBodyH * (ratio.width / ratio.height), sideFromH))
+                }
+                let bodyH = side * (ratio.height / ratio.width)
+                frame.size.width = side
+                frame.size.height = bodyH + chrome
+            } else {
+                frame.size.width = max(window.minSize.width, startFrame.width + deltaX)
+                frame.size.height = max(window.minSize.height, startFrame.height - deltaY)
+            }
             frame.origin.y = startFrame.origin.y + startFrame.height - frame.size.height
             window.setFrame(frame, display: true)
         }
+        // Tracking-mode setFrame does not reliably fire windowDidResize / autosave.
+        guard window.frame.size != startFrame.size else { return }
+        let name = window.frameAutosaveName
+        if !name.isEmpty {
+            window.saveFrame(usingName: name)
+        }
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: window)
+        window.delegate?.windowDidResize?(
+            Notification(name: NSWindow.didResizeNotification, object: window)
+        )
     }
 }

@@ -1,0 +1,83 @@
+# Plugins
+
+Banana loads optional feature packages through `AppPlugins`. The messenger stays lean; toys and side features live in plugins.
+
+## Shape
+
+1. Conform to `AppPlugin` (metadata, activate / deactivate, menu items).
+2. Use `PluginHost` for Friends panels, **host-presented windows**, messaging bridges, and namespaced prefs (`plugin.<id>.*`).
+3. Optionally implement `PluginContentControlling` so Classic / Current appearance rebuilds with the app.
+
+Plugins never create their own window chrome. They may:
+
+- Stack a panel in the Friends window under the self bar, and/or
+- Ask the host to present a separate window (`presentWindow`)
+
+**BananaPeel** is the exception: it owns a borderless floating Control Strip panel (no titled chrome) so it can sit on the screen edge like Mac OS 9.
+
+## Built-ins
+
+Register compile-time plugins in `BuiltInPlugins.make()` and link the package from the Whatevski target.
+
+| Plugin | Package | Menu |
+|---|---|---|
+| BananaPlayer | `FolderMusicPlayer` | Plugins → BananaPlayer (⇧⌘M) toggles the stacked panel |
+| BananaPublic | `ProfilePages` | Plugins → BananaPublic… (⇧⌘P); open state restored after sign-in |
+| BananaTime | `BananaTime` | Plugins → BananaTime (⇧⌘T) toggles the square clock window (signed-in only; open state restored after sign-in) |
+| BananaSplit | `BananaSplit` | Plugins → BananaSplit (⇧⌘S) toggles the visualizer window (signed-in only; open state restored after sign-in) |
+| Banana Blaster | `BananaBlaster` | Plugins → Banana Blaster (⇧⌘B) opens Battlezone-98 Instant Action (signed-in only; window restore is title-only — Meshy meshes load when Instant Action starts) |
+| BananaWars | `BananaWars` | Plugins → BananaWars (⇧⌘R) toggles the produce-trading window (signed-in only; open state restored after sign-in) |
+| BananaSky | `BananaSky` | Plugins → BananaSky (⇧⌘W) toggles a zip-code forecast window (signed-in only; open state restored after sign-in) |
+| BananaJam | `BananaJam` | Plugins → BananaJam (⇧⌘J) toggles the groovebox window (signed-in only; open state restored after sign-in) |
+| BananaBrowse | `BananaBoat` | Plugins → BananaBrowse 2.2 (⇧⌘N) toggles the HTML browser window |
+| BananaPeel | `BananaPeel` | Plugins → BananaPeel (⇧⌘E) toggles a Mac OS 9 Control Strip (Friends + other plugins; hides when the app is inactive; `plugin.bananapeel.*`) |
+
+### BananaPublic (edit vs view)
+
+- **Viewing** friend (or your own) profile pages is **core app** behavior — Friends → View My Page… / View Profile…, buddy context menu, self-bar. Always available when signed in; does not require the plugin.
+- **Editing / previewing / saving** your page is the **BananaPublic** plugin. Deactivate it and the menu item disappears; pages remain readable because data lives on XMPP (open PEP + vCard).
+- Editor layout matches the Figma: left two-thirds live page preview, right third Chicago form. ≡ opens **Page Source** with a small CSS prefill (body / headline font / body font) plus `#extra` HTML; unmodified starter is not published. Apply refreshes the preview; BananaPublic Save publishes.
+
+The MP3 player shuffles audio from a chosen folder (mp3, m4a, aac, wav, aiff). Folder path and shuffle preference persist under `plugin.foldermusic.*`.
+
+BananaTime is a square, scalable desk clock: Braun-inspired analog face or charcoal/red Digital-7 LED mode. Timezone and digital/analog mode persist under `plugin.bananatime.*`.
+
+BananaSplit is a Metal demoscene visualizer (plasma, fire, tunnels, fractals, and friends). Double-click cycles four palettes per effect; a compact select in the bottom-right switches effects. Optional **Sync to music** reads BananaPlayer’s live spectrum through `AudioSpectrumBus` (`plugin.bananasplit.*`).
+
+Banana Blaster is a SceneKit Battlezone-98 Instant Action toy: drive the Meshy banana tank, assault the enemy recycler across foggy terrain, chase or cockpit camera (`plugin.bananablaster.*`).
+
+BananaPeel is a Mac OS 9 Control Strip: Bananas → BananaPeel (⇧⌘E) shows it only when `Resources/strip.png` is present (exact PNG pixel size, left-pinned). **Calibrate BananaPeel** appears in that menu only while `tom` is signed in and opens a full-screen hotspot editor; **P** copies Swift layout for pasting into `ControlStripLayout`. See `FACEPLATE.md` (`plugin.bananapeel.*`).
+
+BananaSky looks up a US zip (Zippopotam, no key) and the current Open-Meteo forecast (no key). The window is a fixed 280×320. Drop `clear.gif`, `partly-cloudy.gif`, `cloudy.gif`, `fog.gif`, `rain.gif`, `snow.gif`, `storm.gif`, or `unknown.gif` into `Packages/BananaSky/Sources/BananaSky/Resources`. Last zip persists under `plugin.bananasky.*`.
+
+BananaWars is a Dopewars-style 31-day produce run: markets re-roll prices each Jet; classic events include bottomed-out / all-time-high / flooded / health-inspection busts, found crates/cash, street muggings, tip-offs, and Company callbacks. Heat is vegans (Listen / Run / Bribe — no guns). The Banana Stand is safe. Frozen bananas float in markets and lock at $9,999 only at the Banana Stand (~1/6 Jets). The Stand also puts Gob's suit on the buy/sell list ($3,000 coffee → $4,000 elevator → $5,000 bathroom → $6,300…; buy or sell at that visit's quote price) and slips ~$1,200 of random produce into your cooler. H>elp sits on the left (produce guide + rules). Copy: `Packages/BananaWars/Sources/BananaWars/Resources/Copy.json`. Keys: B/S/D/J/P/H/N. Save: `plugin.bananawars.*`.
+
+## Audio bus
+
+`AudioSpectrumBus.shared` is a lock-protected snapshot any plugin may poll. BananaPlayer publishes 16 FFT bands, a 256-sample waveform, loudness, and `isPlaying` from its pre-FX tap. Visualizers should fall back to free-running animation when `isPlaying` is false.
+
+## Adding a plugin
+
+1. Create `Packages/YourPlugin` depending on `AppPlugins` (and `ClassicUI` / `ChatCore` if needed).
+2. Implement `AppPlugin`.
+3. Add the local package to the Xcode project and Whatevski target.
+4. Append an instance in `BuiltInPlugins.make()`.
+
+That is enough for in-repo / friend-contributed plugins. Runtime `.bundle` loading is intentionally out of scope for V1 (signing and ABI friction).
+
+## Host API surface
+
+| API | Purpose |
+|---|---|
+| `PluginRegistry` | Register, activate, menu sections, appearance fan-out |
+| `PluginHost.presentMainPanel` | Stack a panel in Friends (creates/shows Friends) |
+| `PluginHost.dismissMainPanel` | Remove that panel from the stack |
+| `PluginHost.presentWindow` | Host-owned external window for plugin content |
+| `PluginHost.dismissWindow` | Close that window |
+| `PluginHost.signedInUsername` / `rosterBuddies` / avatar + display name | Session bridge for editor plugins |
+| `PluginHost.fetchProfile` / `publishProfile` / `setMyAvatarJPEG` / `chooseMyAvatar` / `setMyDisplayName` | Profile publish path (stanzas stay in ChatXMPP) |
+| `PluginHost.showFriends` | Bring Friends forward (create if needed) |
+| `PluginHost.otherPluginLaunches(excluding:)` | Primary Bananas-menu action for every other plugin |
+| `PluginHost.defaults(forPluginID:)` | Isolated UserDefaults keys |
+| `AudioSpectrumBus` | Cross-plugin playback snapshot (bands, waveform, level, `isPlaying`) |
+| Plugins menu | Built after activation by `PluginMenuDispatcher` |

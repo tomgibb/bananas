@@ -1,0 +1,69 @@
+{
+  "originHash" : "5748c528a2405e6ea96911fa508990d77d2d21d69a3c6163bdd9c052d63271a7",
+  "pins" : [
+    {
+      "identity" : "cocoaasyncsocket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/CocoaAsyncSocket.git",
+      "state" : {
+        "revision" : "dbdc00669c1ced63b27c3c5f052ee4d28f10150c",
+        "version" : "7.6.5"
+      }
+    },
+    {
+      "identity" : "cocoalumberjack",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CocoaLumberjack/CocoaLumberjack.git",
+      "state" : {
+        "revision" : "c5f2ed4d219866117e135cf648180dc7b66739d3",
+        "version" : "3.9.1"
+      }
+    },
+    {
+      "identity" : "grdb.swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/groue/GRDB.swift.git",
+      "state" : {
+        "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
+        "version" : "7.11.1"
+      }
+    },
+    {
+      "identity" : "kissxml",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/KissXML.git",
+      "state" : {
+        "revision" : "990cdef080213b5a3f0d9709b845d553bd3ddb97",
+        "version" : "5.3.3"
+      }
+    },
+    {
+      "identity" : "libidn-framework",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/chrisballinger/libidn-framework.git",
+      "state" : {
+        "revision" : "fc2700ce83a279ac121aa9f59eedacfadd24ab5b",
+        "version" : "1.35.1"
+      }
+    },
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log",
+      "state" : {
+        "revision" : "9c6fb14227f55d8f711ce3847dc2f419fb0ecacb",
+        "version" : "1.15.1"
+      }
+    },
+    {
+      "identity" : "xmppframework",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/robbiehanson/XMPPFramework.git",
+      "state" : {
+        "revision" : "76969d13e84a9b04359b761a5b49f3ccdbef6794",
+        "version" : "4.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

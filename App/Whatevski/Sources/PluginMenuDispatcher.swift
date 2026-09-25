@@ -1,0 +1,60 @@
+import AppKit
+import AppPlugins
+
+/// Keeps menu item closures alive and routes clicks to them.
+final class PluginMenuDispatcher: NSObject {
+    private final class Target: NSObject {
+        let action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func invoke(_ sender: Any?) {
+            action()
+        }
+    }
+
+    private var targets: [Target] = []
+
+    func install(sections: [(metadata: PluginMetadata, items: [PluginMenuItem])], into mainMenu: NSMenu) {
+        targets.removeAll()
+
+        if let existing = mainMenu.items.first(where: {
+            let title = $0.submenu?.title
+            return title == "Bananas" || title == "Banana" || title == "Plugins"
+        }) {
+            mainMenu.removeItem(existing)
+        }
+
+        let bananasItem = NSMenuItem()
+        let bananas = NSMenu(title: "Bananas")
+        if sections.isEmpty {
+            let empty = NSMenuItem(title: "None", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            bananas.addItem(empty)
+        } else {
+            for section in sections {
+                for item in section.items {
+                    let target = Target(action: item.action)
+                    targets.append(target)
+                    let menuItem = NSMenuItem(
+                        title: item.title,
+                        action: #selector(Target.invoke(_:)),
+                        keyEquivalent: item.keyEquivalent
+                    )
+                    menuItem.target = target
+                    menuItem.keyEquivalentModifierMask = item.keyEquivalentModifierMask
+                    bananas.addItem(menuItem)
+                }
+            }
+        }
+        bananasItem.submenu = bananas
+
+        if let windowIndex = mainMenu.items.firstIndex(where: { $0.submenu?.title == "Window" }) {
+            mainMenu.insertItem(bananasItem, at: windowIndex)
+        } else {
+            mainMenu.addItem(bananasItem)
+        }
+    }
+}

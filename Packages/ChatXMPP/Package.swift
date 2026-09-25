@@ -13,6 +13,7 @@ let package = Package(
     dependencies: [
         .package(path: "../ChatCore"),
         .package(path: "../ChatMessaging"),
+        .package(url: "https://github.com/robbiehanson/XMPPFramework.git", from: "4.1.0"),
     ],
     targets: [
         .target(
@@ -20,6 +21,7 @@ let package = Package(
             dependencies: [
                 "ChatCore",
                 "ChatMessaging",
+                .product(name: "XMPPFramework", package: "XMPPFramework"),
             ]
         ),
     ]

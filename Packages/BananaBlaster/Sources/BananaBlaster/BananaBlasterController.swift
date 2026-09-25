@@ -1,0 +1,274 @@
+import AppKit
+import AppPlugins
+import ChatCore
+import GameController
+import SceneKit
+
+public final class BananaBlasterController: NSViewController, PluginContentControlling {
+    private var appearance: Appearance
+    private let defaults: PluginDefaults
+
+    private var scnView: SCNView?
+    private var hud: HUDView?
+    private var session: GameSession?
+    private var keyMonitor: Any?
+    private var mouseMonitor: Any?
+    private var hudTimer: Timer?
+
+    public init(appearance: Appearance, defaults: PluginDefaults) {
+        self.appearance = appearance
+        self.defaults = defaults
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        tearDown()
+    }
+
+    public override func loadView() {
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.black.cgColor
+    }
+
+    public override func viewDidLoad() {
+        super.viewDidLoad()
+        buildGame()
+    }
+
+    public override func viewDidAppear() {
+        super.viewDidAppear()
+        installMonitors()
+        scnView?.isPlaying = true
+        view.window?.makeFirstResponder(scnView)
+        startHUDTimer()
+    }
+
+    public override func viewWillDisappear() {
+        super.viewWillDisappear()
+        removeMonitors()
+        session?.input.clearHeld()
+        session?.input.releaseMouse()
+        scnView?.isPlaying = false
+        hudTimer?.invalidate()
+        hudTimer = nil
+    }
+
+    public func applyAppearance(_ appearance: Appearance) {
+        self.appearance = appearance
+    }
+
+    func tearDown() {
+        removeMonitors()
+        hudTimer?.invalidate()
+        hudTimer = nil
+        session?.tearDown()
+        scnView?.delegate = nil
+        scnView?.scene = nil
+        scnView?.removeFromSuperview()
+        hud?.removeFromSuperview()
+        scnView = nil
+        hud = nil
+        session = nil
+    }
+
+    private func buildGame() {
+        let session = GameSession()
+        self.session = session
+
+        let scn = SCNView(frame: view.bounds)
+        scn.autoresizingMask = [.width, .height]
+        scn.wantsLayer = true
+        session.attach(to: scn)
+        view.addSubview(scn)
+        scnView = scn
+
+        let hud = HUDView(frame: view.bounds)
+        hud.autoresizingMask = [.width, .height]
+        view.addSubview(hud)
+        self.hud = hud
+
+        let click = NSClickGestureRecognizer(target: self, action: #selector(handleClick))
+        scn.addGestureRecognizer(click)
+    }
+
+    @objc private func handleClick() {
+        session?.input.captureMouse()
+        hud?.showClickHint = false
+        hud?.needsDisplay = true
+        view.window?.makeFirstResponder(scnView)
+    }
+
+    private func startHUDTimer() {
+        hudTimer?.invalidate()
+        hudTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            self?.refreshHUD()
+        }
+    }
+
+    private func refreshHUD() {
+        guard let session, let hud else { return }
+        hud.health = session.health
+        hud.jumpReady = session.jetFuel
+        hud.shieldFrac = MissionConfig.shieldDuration > 0
+            ? session.shieldTime / MissionConfig.shieldDuration
+            : 0
+        hud.speed = session.speed
+        hud.nextGunLeft = session.nextGunLeft
+        hud.gunHeat = session.gunHeat
+        hud.gunOverheated = session.gunOverheated
+        hud.paused = session.paused
+        hud.showClickHint = !session.input.state.mouseCaptured && !session.paused && session.missionState == .playing
+        hud.cockpit = session.cameraMode == .cockpit
+        hud.heading = session.heading
+        hud.score = session.score
+        hud.blips = session.radarBlips
+        hud.grenadeCharge = session.grenadeCharge
+        hud.zombieCharges = session.zombieCharges
+        hud.zombieCool = session.zombieCool
+        hud.enemyBaseFrac = session.enemyBaseMaxHealth > 0
+            ? session.enemyBaseHealth / session.enemyBaseMaxHealth
+            : 0
+        hud.recyclersAlive = session.recyclersAlive
+        hud.recyclersTotal = session.recyclersTotal
+        hud.recyclerPips = session.recyclerPips
+        hud.recyclerPipColors = session.recyclerPipColors
+        hud.livesRemaining = session.livesRemaining
+        hud.livesMax = MissionConfig.maxLives
+        hud.hostilesAlive = session.hostilesAlive
+        hud.hostilesTotal = session.hostilesTotal
+        hud.navToBase = session.navToEnemyBase
+        hud.targetName = session.targetReadout?.name
+        hud.targetHealthFrac = session.targetReadout?.healthFrac
+        hud.vehicleName = session.vehicleName
+        hud.bannerOverlay = session.bannerOverlay
+        hud.airstrikeCharge = session.airstrikeCharge
+        hud.airstrikeCool = session.airstrikeCool
+        hud.airstrikeCallsign = session.airstrikeCallsign
+        hud.loadingLine = session.loadingLine
+        hud.loadingFrac = session.loadingFrac
+        hud.loadingDoneSteps = session.loadingDoneSteps
+        hud.titleBlinkPhase += 1.0 / 30.0
+        switch session.missionState {
+        case .title:
+            hud.showTitle = true
+            hud.showLoading = false
+            hud.missionOverlay = nil
+            hud.missionHint = nil
+            hud.deathOverlay = nil
+        case .loading:
+            hud.showTitle = false
+            hud.showLoading = true
+            hud.missionOverlay = nil
+            hud.missionHint = nil
+            hud.deathOverlay = nil
+        case .playing:
+            hud.showTitle = false
+            hud.showLoading = false
+            hud.missionOverlay = nil
+            hud.missionHint = nil
+            hud.deathOverlay = session.isWrecked ? MissionConfig.playerDeathMessage : nil
+        case .won:
+            hud.showTitle = false
+            hud.showLoading = false
+            hud.deathOverlay = MissionConfig.playerWinMessage
+            hud.missionOverlay = nil
+            hud.missionHint = "R  RESTART"
+        case .lost:
+            hud.showTitle = false
+            hud.showLoading = false
+            hud.deathOverlay = session.loseMessage
+            hud.missionOverlay = nil
+            hud.missionHint = "R  RESTART"
+        }
+        hud.needsDisplay = true
+        if view.window?.isKeyWindow != true {
+            session.input.clearHeld()
+        }
+    }
+
+    private func installMonitors() {
+        removeMonitors()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            guard let self, let session = self.session else { return event }
+            let code = event.keyCode
+            switch event.type {
+            case .keyDown:
+                // Avoid key-repeat floods filling edge set for toggles.
+                if !event.isARepeat {
+                    session.input.noteKeyDown(code)
+                } else {
+                    // Still keep held keys latched.
+                    session.input.noteKeyDown(code)
+                }
+                // Always swallow gameplay keys while our window is key.
+                if self.view.window?.isKeyWindow == true {
+                    let gameplay: Set<UInt16> = [
+                        13, 1, 0, 2, 3, 5, 6, 7, 15, 49, 56, 8, 36, 53, 76,
+                        123, 124, 125, 126,
+                    ]
+                    if gameplay.contains(code) || session.input.state.mouseCaptured {
+                        return nil
+                    }
+                }
+            case .keyUp:
+                session.input.noteKeyUp(code)
+                if self.view.window?.isKeyWindow == true {
+                    return nil
+                }
+            case .flagsChanged:
+                if event.modifierFlags.contains(.shift) {
+                    session.input.noteKeyDown(56)
+                } else {
+                    session.input.noteKeyUp(56)
+                }
+            default:
+                break
+            }
+            return event
+        }
+
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown, .leftMouseUp]
+        ) { [weak self] event in
+            guard let self, let session = self.session else { return event }
+            switch event.type {
+            case .leftMouseDown:
+                if session.input.state.mouseCaptured {
+                    session.input.noteMouseFire(true)
+                    return nil
+                }
+            case .leftMouseUp:
+                session.input.noteMouseFire(false)
+            case .mouseMoved, .leftMouseDragged:
+                // GCMouse already delivers deltas when present — don't double them.
+                if session.input.state.mouseCaptured, GCMouse.current == nil {
+                    session.input.addMouseDelta(dx: Float(event.deltaX), dy: Float(event.deltaY))
+                    return nil
+                }
+                if session.input.state.mouseCaptured {
+                    return nil
+                }
+            default:
+                break
+            }
+            return event
+        }
+    }
+
+    private func removeMonitors() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+        if let mouseMonitor {
+            NSEvent.removeMonitor(mouseMonitor)
+            self.mouseMonitor = nil
+        }
+    }
+}

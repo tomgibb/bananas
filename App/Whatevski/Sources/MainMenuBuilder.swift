@@ -5,6 +5,8 @@ enum MainMenuBuilder {
     static var currentItem: NSMenuItem?
     static var classicItem: NSMenuItem?
     static var statusItem: NSMenuItem?
+    static var offlineItem: NSMenuItem?
+    static var usernamesItem: NSMenuItem?
     static var windowMenu: NSMenu?
     static var conversationSeparator: NSMenuItem?
 
@@ -13,12 +15,12 @@ enum MainMenuBuilder {
 
         let appItem = NSMenuItem()
         let app = NSMenu()
-        app.addItem(withTitle: "About Split", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "About Banana", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(NSMenuItem.separator())
-        app.addItem(withTitle: "Settings…", action: nil, keyEquivalent: ",")
-        app.addItem(NSMenuItem.separator())
-        app.addItem(withTitle: "Sign Out…", action: nil, keyEquivalent: "")
-        app.addItem(withTitle: "Quit Split", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let signOut = NSMenuItem(title: "Sign Out…", action: #selector(AppDelegate.signOut(_:)), keyEquivalent: "")
+        signOut.target = target
+        app.addItem(signOut)
+        app.addItem(withTitle: "Quit Banana", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
         main.addItem(appItem)
 
@@ -28,7 +30,7 @@ enum MainMenuBuilder {
 
         addMenu(to: main, title: "Edit", items: [
             ("Undo", Selector(("undo:")), "z"),
-            ("Redo", Selector(("redo:")), "Z"),
+            ("Redo", Selector(("redo:")), "y"),
             (nil, nil, nil),
             ("Cut", #selector(NSText.cut(_:)), "x"),
             ("Copy", #selector(NSText.copy(_:)), "c"),
@@ -50,8 +52,20 @@ enum MainMenuBuilder {
         appearance.submenu = appearanceMenu
         view.addItem(appearance)
         view.addItem(NSMenuItem.separator())
-        view.addItem(withTitle: "Show Offline Friends", action: nil, keyEquivalent: "")
-        view.addItem(withTitle: "Show Usernames", action: nil, keyEquivalent: "")
+        let offline = NSMenuItem(
+            title: "Show Offline Friends",
+            action: #selector(AppDelegate.toggleOfflineFriends(_:)),
+            keyEquivalent: ""
+        )
+        offline.target = target
+        view.addItem(offline)
+        let usernames = NSMenuItem(
+            title: "Show Usernames",
+            action: #selector(AppDelegate.toggleUsernames(_:)),
+            keyEquivalent: ""
+        )
+        usernames.target = target
+        view.addItem(usernames)
         let status = NSMenuItem(
             title: "Show Status Messages",
             action: #selector(AppDelegate.toggleStatusMessages(_:)),
@@ -64,22 +78,31 @@ enum MainMenuBuilder {
         currentItem = current
         classicItem = classic
         statusItem = status
+        offlineItem = offline
+        usernamesItem = usernames
 
         addMenu(to: main, title: "Friends", items: [
-            ("Add Friend…", nil, "n"),
-            ("Remove Friend…", nil, ""),
-            ("Block…", nil, ""),
+            ("Add Friend…", #selector(AppDelegate.addFriend(_:)), "f"),
+            ("Get Invite…", #selector(AppDelegate.inviteFriend(_:)), ""),
+            ("Remove Friend…", #selector(AppDelegate.removeFriend(_:)), ""),
+            ("Block…", #selector(AppDelegate.blockFriend(_:)), ""),
             (nil, nil, nil),
-            ("Set My Status…", nil, ""),
-            ("Set Away Message…", nil, ""),
-            ("View Conversation History…", nil, ""),
-        ])
+            ("Set My Picture…", #selector(AppDelegate.setMyPicture(_:)), ""),
+            ("Set My Status…", #selector(AppDelegate.setMyStatus(_:)), ""),
+            ("Set Away Message…", #selector(AppDelegate.setAwayMessage(_:)), ""),
+            ("View My Page…", #selector(AppDelegate.viewMyPage(_:)), ""),
+            ("View Profile…", #selector(AppDelegate.viewFriendProfile(_:)), ""),
+            ("View Conversation History…", #selector(AppDelegate.showHistory(_:)), ""),
+        ], target: target)
 
         let windowItem = NSMenuItem()
         let window = NSMenu(title: "Window")
         let friends = NSMenuItem(title: "Friends", action: #selector(AppDelegate.showBuddyList(_:)), keyEquivalent: "1")
         friends.target = target
         window.addItem(friends)
+        let errorLog = NSMenuItem(title: "Error Log", action: #selector(AppDelegate.showErrorLog(_:)), keyEquivalent: "0")
+        errorLog.target = target
+        window.addItem(errorLog)
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         let separator = NSMenuItem.separator()
@@ -89,11 +112,6 @@ enum MainMenuBuilder {
         main.addItem(windowItem)
         windowMenu = window
         conversationSeparator = separator
-
-        addMenu(to: main, title: "Help", items: [
-            ("Split Help", nil, "?"),
-            ("Keyboard Shortcuts", nil, ""),
-        ])
 
         return main
     }
@@ -105,6 +123,14 @@ enum MainMenuBuilder {
 
     static func syncStatusMessages(_ on: Bool) {
         statusItem?.state = on ? .on : .off
+    }
+
+    static func syncOfflineFriends(_ on: Bool) {
+        offlineItem?.state = on ? .on : .off
+    }
+
+    static func syncUsernames(_ on: Bool) {
+        usernamesItem?.state = on ? .on : .off
     }
 
     static func setConversationItems(_ items: [(title: String, username: String)], target: AppDelegate) {
@@ -127,14 +153,23 @@ enum MainMenuBuilder {
         }
     }
 
-    private static func addMenu(to main: NSMenu, title: String, items: [(String?, Selector?, String?)]) {
+    private static func addMenu(
+        to main: NSMenu,
+        title: String,
+        items: [(String?, Selector?, String?)],
+        target: AnyObject? = nil
+    ) {
         let item = NSMenuItem()
         let menu = NSMenu(title: title)
         for entry in items {
             if entry.0 == nil {
                 menu.addItem(NSMenuItem.separator())
             } else {
-                menu.addItem(withTitle: entry.0!, action: entry.1, keyEquivalent: entry.2 ?? "")
+                let menuItem = NSMenuItem(title: entry.0!, action: entry.1, keyEquivalent: entry.2 ?? "")
+                if entry.1 != nil {
+                    menuItem.target = target
+                }
+                menu.addItem(menuItem)
             }
         }
         item.submenu = menu
