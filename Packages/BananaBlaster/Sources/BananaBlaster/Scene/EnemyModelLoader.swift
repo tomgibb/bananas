@@ -98,8 +98,8 @@ enum EnemyModelLoader {
         case "apple":
             content.eulerAngles.x = -.pi / 2
         case "grape":
-            // Meshy grape lobber faces 90° clockwise of +Z — yaw −90° (CCW) to aim +Z.
-            content.eulerAngles.y = -.pi / 2
+            // Meshy grape lobber was 180° off after Y-up convert — yaw +90° aims barrel +Z.
+            content.eulerAngles.y = .pi / 2
         case "cannon":
             // Neon signal cannon: longest axis is X (barrel). +90° aims barrel along +Z (toward aim).
             content.eulerAngles.y = .pi / 2
@@ -181,7 +181,7 @@ extension FruitKind {
         case .orange: "ORANGE TANK"
         case .pear: "PEAR RAIDER"
         case .strawberry: "BERRY GUN"
-        case .lemon: "LEMON TANK"
+        case .lemon: "LEMON SCOUT"
         case .watermelon: "MELON HEAVY"
         case .banana: "BANANA SCOUT"
         case .grape: "GRAPE LOBBER"

@@ -42,6 +42,8 @@ final class BananaJamCanvasView: NSView {
     }
 
     private var drag: DragSession = .none
+    /// Monophonic stack of Mac-keyboard notes. The last entry is the one sounding.
+    private var heldComputerNotes: [Int] = []
     private var lastPaintedCell: (row: Int, step: Int)?
     private var playPausePressed = false {
         didSet { if oldValue != playPausePressed { needsDisplay = true } }
@@ -173,7 +175,7 @@ final class BananaJamCanvasView: NSView {
     override func mouseUp(with event: NSEvent) {
         switch drag {
         case .keyboard:
-            instrumentState.pressedKeyIndex = nil
+            restoreComputerKeyboardNote()
         case .playPause:
             let point = convert(event.locationInWindow, from: nil)
             let stillInside: Bool = {
@@ -356,6 +358,8 @@ final class BananaJamCanvasView: NSView {
             if !state.isPoweredOn {
                 state.isPlaying = false
                 state.pressedKeyIndex = nil
+            } else if let note = heldComputerNotes.last {
+                state.pressedKeyIndex = note
             }
             instrumentState = state
 
@@ -434,7 +438,7 @@ final class BananaJamCanvasView: NSView {
         }
     }
 
-    // MARK: - Keys (calibration)
+    // MARK: - Keys
 
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -442,7 +446,20 @@ final class BananaJamCanvasView: NSView {
 
         if chars == "`" || chars == "~" {
             calibration.isEnabled.toggle()
+            if calibration.isEnabled {
+                releaseAllComputerKeys()
+            }
             needsDisplay = true
+            return
+        }
+
+        if !calibration.isEnabled,
+           !flags.contains(.command),
+           !flags.contains(.control),
+           let note = BananaJamComputerKeyboard.noteIndex(forKeyCode: event.keyCode) {
+            if !event.isARepeat {
+                pressComputerNote(note)
+            }
             return
         }
 
@@ -492,6 +509,48 @@ final class BananaJamCanvasView: NSView {
             }
         }
         needsDisplay = true
+    }
+
+    override func keyUp(with event: NSEvent) {
+        guard !calibration.isEnabled,
+              let note = BananaJamComputerKeyboard.noteIndex(forKeyCode: event.keyCode)
+        else {
+            super.keyUp(with: event)
+            return
+        }
+        releaseComputerNote(note)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        releaseAllComputerKeys()
+        return super.resignFirstResponder()
+    }
+
+    private func pressComputerNote(_ note: Int) {
+        heldComputerNotes.removeAll { $0 == note }
+        heldComputerNotes.append(note)
+        guard instrumentState.isPoweredOn else { return }
+        guard instrumentState.pressedKeyIndex != note else { return }
+        instrumentState.pressedKeyIndex = note
+    }
+
+    private func releaseComputerNote(_ note: Int) {
+        heldComputerNotes.removeAll { $0 == note }
+        if case .keyboard = drag { return }
+        restoreComputerKeyboardNote()
+    }
+
+    private func releaseAllComputerKeys() {
+        heldComputerNotes.removeAll()
+        if case .keyboard = drag { return }
+        restoreComputerKeyboardNote()
+    }
+
+    /// Lights the newest held Mac key, or clears the keyboard when none are held.
+    private func restoreComputerKeyboardNote() {
+        let next: Int? = instrumentState.isPoweredOn ? heldComputerNotes.last : nil
+        guard instrumentState.pressedKeyIndex != next else { return }
+        instrumentState.pressedKeyIndex = next
     }
 
     private func copySwiftDumpToPasteboard() {

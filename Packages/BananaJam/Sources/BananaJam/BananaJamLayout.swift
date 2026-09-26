@@ -140,10 +140,10 @@ enum BananaJamLayout {
         .volume: RegisteredControl(rect: CGRect(x: 1067, y: 564, width: 222, height: 132)),
         .powerLamp: RegisteredControl(rect: CGRect(x: 1355, y: 615, width: 36, height: 20)),
         .powerSwitch: RegisteredControl(rect: CGRect(x: 1357, y: 635, width: 36, height: 54)),
-        .playPause: RegisteredControl(rect: CGRect(x: 1064, y: 62, width: 76, height: 76)),
-        .memoryIn: RegisteredControl(rect: CGRect(x: 906, y: 84, width: 46, height: 46)),
-        .memoryOut: RegisteredControl(rect: CGRect(x: 958, y: 84, width: 46, height: 46)),
-        .memoryOutLight: RegisteredControl(rect: CGRect(x: 970, y: 103, width: 21, height: 11)),
+        .playPause: RegisteredControl(rect: CGRect(x: 1064, y: 59, width: 76, height: 76)),
+        .memoryIn: RegisteredControl(rect: CGRect(x: 874, y: 66, width: 46, height: 46)),
+        .memoryOut: RegisteredControl(rect: CGRect(x: 951, y: 67, width: 46, height: 46)),
+        .memoryOutLight: RegisteredControl(rect: CGRect(x: 962, y: 86, width: 21, height: 11)),
         .keyboardBed: RegisteredControl(rect: CGRect(x: 73, y: 744, width: 1369, height: 229)),
     ]
 

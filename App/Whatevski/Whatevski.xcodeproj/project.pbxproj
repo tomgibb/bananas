@@ -25,6 +25,7 @@
 		A1000000000000000000002F /* BananaBoat in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003F /* BananaBoat */; };
 		A10000000000000000000090 /* BananaPeel in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000091 /* BananaPeel */; };
 		A10000000000000000000092 /* BananaSky in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000093 /* BananaSky */; };
+		A100000000000000000000A0 /* BananaDark in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000A1 /* BananaDark */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -71,6 +72,7 @@
 				A1000000000000000000002F /* BananaBoat in Frameworks */,
 				A10000000000000000000090 /* BananaPeel in Frameworks */,
 				A10000000000000000000092 /* BananaSky in Frameworks */,
+				A100000000000000000000A0 /* BananaDark in Frameworks */,
 			);
 		};
 		A10000000000000000000007 /* Frameworks */ = {
@@ -143,6 +145,7 @@
 				A1000000000000000000003F /* BananaBoat */,
 				A10000000000000000000091 /* BananaPeel */,
 				A10000000000000000000093 /* BananaSky */,
+				A100000000000000000000A1 /* BananaDark */,
 			);
 			productName = Banana;
 			productReference = A10000000000000000000002 /* Banana.app */;
@@ -237,7 +240,8 @@
 				A1000000000000000000005D /* XCLocalSwiftPackageReference "../../Packages/BananaJam" */,
 				A1000000000000000000005E /* XCLocalSwiftPackageReference "../../Packages/BananaBoat" */,
 				A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */,
-				A10000000000000000000060 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */,
+				A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */,
+				A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = A10000000000000000000009 /* Products */;
@@ -619,9 +623,13 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../Packages/BananaPeel;
 		};
-		A10000000000000000000060 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */ = {
+		A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../Packages/BananaSky;
+		};
+		A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaDark;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -713,8 +721,13 @@
 		};
 		A10000000000000000000093 /* BananaSky */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A10000000000000000000060 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */;
+			package = A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */;
 			productName = BananaSky;
+		};
+		A100000000000000000000A1 /* BananaDark */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */;
+			productName = BananaDark;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

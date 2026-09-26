@@ -236,6 +236,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var heat: Float = 0
         /// Locked out until heat bleeds off.
         var overheated: Bool = false
+        /// Converted by zombie round — bodyguards the player tank.
+        var isZombie: Bool = false
     }
 
     private struct DebrisState {
@@ -737,7 +739,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             spawnAssaultPad(pad)
         }
 
-        // Allied banana-team scouts at home
+        // Allied lemon scouts at home
         let allySpots: [SIMD2<Float>] = [
             SIMD2(BaseBuilder.homeXZ.x - 24, BaseBuilder.homeXZ.y + 10),
             SIMD2(BaseBuilder.homeXZ.x + 26, BaseBuilder.homeXZ.y - 6),
@@ -745,11 +747,11 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         ]
         for spot in allySpots.prefix(MissionConfig.allyGarrison) {
             spawnTank(
-                kind: .banana,
+                kind: .lemon,
                 faction: .friendly,
                 at: spot,
                 home: BaseBuilder.homeXZ,
-                scale: 1.55,
+                scale: 1.65,
                 menace: 0
             )
         }
@@ -1406,13 +1408,27 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let distHome = length(SIMD2(toHome.x, toHome.z))
         let distPlayerToHome = length(SIMD2(player.x - home.x, player.z - home.z))
         let allied = u.faction == .friendly
+        let zombie = allied && u.isZombie
 
-        // Enemy: trip on player near pad. Ally / zombie: only fight real hostiles (never the player).
+        // Zombies bodyguard the banana; home allies / enemies keep pad logic.
+        if zombie {
+            u.homeXZ = SIMD2(player.x, player.z)
+        }
+
         var shootAt = player
         var threatDist = distPlayer
         var hasHostile = false
-        if allied {
-            if let threat = nearestHostile(near: pos, radius: 220) {
+        if zombie {
+            // Only engage hostiles near the player pack — stay a sentry, don't map-chase.
+            let sentryFire: Float = 95
+            if let threat = nearestHostile(near: player, radius: sentryFire) {
+                shootAt = threat
+                threatDist = length(SIMD2(threat.x - pos.x, threat.z - pos.z))
+                u.alerted = true
+                hasHostile = true
+            }
+        } else if allied {
+            if let threat = nearestHostile(near: pos, radius: 120) {
                 shootAt = threat
                 threatDist = length(SIMD2(threat.x - pos.x, threat.z - pos.z))
                 u.alerted = true
@@ -1426,8 +1442,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             ? MissionConfig.chaseLeash + Float(u.assaultPad?.menace ?? 0) * 20
             : MissionConfig.defenseRadius + Float(u.assaultPad?.menace ?? 0) * 12
         let engaged: Bool
-        if allied {
-            engaged = hasHostile && threatDist < 200
+        if zombie {
+            engaged = hasHostile && distPlayer < 42
+        } else if allied {
+            engaged = hasHostile
         } else {
             engaged = distPlayer < leash
                 && distHome < leash + 25
@@ -1446,10 +1464,19 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
 
         let aimTarget: SIMD3<Float>
-        if engaged {
+        if zombie {
+            // Face hostiles when shooting; otherwise face travel toward the banana.
+            if engaged {
+                aimTarget = shootAt
+            } else if distPlayer > 14 {
+                aimTarget = player
+            } else {
+                // Orbit: look tangentially around the player.
+                aimTarget = pos + SIMD3(toPlayer.z, 0, -toPlayer.x)
+            }
+        } else if engaged {
             aimTarget = shootAt
         } else if allied {
-            // Stick with the banana tank when idle.
             aimTarget = distPlayer > 18 ? player : (pos + SIMD3(toPlayer.z, 0, -toPlayer.x))
         } else if u.alerted {
             aimTarget = shootAt
@@ -1488,24 +1515,54 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let right = SIMD3(hull.z, 0, -hull.x)
         var wish = SIMD3<Float>.zero
         let rangeRef = allied ? threatDist : distPlayer
-        if engaged {
-            // Allies close to gun range; enemies keep their standoff weave.
-            let holdMin: Float = allied ? 28 : (hovers ? 40 : (isOrange ? 36 : 42))
-            let holdMax: Float = allied ? 70 : (hovers ? 72 : (isOrange ? 82 : 78))
+
+        if zombie {
+            // Hard leash on the banana tank — close when far, orbit when near.
+            let sentryMin: Float = 10
+            let sentryMax: Float = 22
+            let toPFlat = SIMD3(player.x - pos.x, 0, player.z - pos.z)
+            let toPLen = length(toPFlat)
+            if toPLen > 0.01 {
+                let toPN = toPFlat / toPLen
+                let tangent = SIMD3(toPN.z, 0, -toPN.x)
+                if distPlayer > sentryMax {
+                    wish += toPN * cruise * 1.4
+                } else if distPlayer < sentryMin {
+                    wish -= toPN * cruise * 0.9
+                } else {
+                    u.hoverPhase += dt
+                    // Slot index from unit index so multiple zombies fan out.
+                    let slot = Float(index % 3)
+                    let orbit = sin(u.hoverPhase * 1.1 + slot * 2.1)
+                    wish += tangent * cruise * 0.55 * orbit
+                    wish += toPN * cruise * 0.08
+                }
+            }
+            // While leashed, still nudge toward a nearby hostile without breaking formation.
+            if engaged, threatDist > 35, distPlayer < 28 {
+                let toT = SIMD3(shootAt.x - pos.x, 0, shootAt.z - pos.z)
+                let tLen = length(toT)
+                if tLen > 0.01 {
+                    wish += (toT / tLen) * cruise * 0.35
+                }
+            }
+        } else if engaged {
+            let holdMin: Float = allied ? 22 : (hovers ? 40 : (isOrange ? 36 : 42))
+            let holdMax: Float = allied ? 55 : (hovers ? 72 : (isOrange ? 82 : 78))
             if rangeRef < holdMin {
                 wish -= hull * cruise
             } else if rangeRef > holdMax {
-                wish += hull * cruise * (allied ? 1.15 : 1)
+                wish += hull * cruise * (allied ? 1.35 : 1)
             } else {
                 u.hoverPhase += dt
                 let weaveRate: Float = isOrange ? 1.15 : 0.35
                 let strafe: Float = isOrange
                     ? cruise * 0.28 * MissionConfig.orangeStrafeMult
-                    : cruise * (allied ? 0.12 : 0.28)
+                    : cruise * (allied ? 0.08 : 0.28)
                 let circle = sin(u.hoverPhase * weaveRate)
                 let juke = isOrange ? cos(u.hoverPhase * 0.55) * 0.35 : 0
                 wish += right * strafe * (circle + juke)
-                wish += hull * cruise * (allied ? 0.05 : (isOrange ? 0.18 : 0.12))
+                wish += hull * cruise * (allied ? 0.08 : (isOrange ? 0.18 : 0.12))
             }
         } else if allied {
             if distPlayer > 22 {
@@ -1517,12 +1574,12 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
 
         let wishXZ = SIMD2(wish.x, wish.z)
-        let accel: Float = isOrange ? MissionConfig.orangeAccel : 3.4
+        let accel: Float = isOrange ? MissionConfig.orangeAccel : (zombie ? 5.2 : 3.4)
         u.moveVel += (wishXZ - u.moveVel) * min(1, dt * accel)
         if length(wishXZ) < 0.5 {
             u.moveVel *= max(0, 1 - dt * (isOrange ? 3.2 : 4.5))
         }
-        let speedCap = cruise * (isOrange ? 1.28 : 1.15)
+        let speedCap = cruise * (zombie ? 1.35 : (isOrange ? 1.28 : 1.15))
         let speed = length(u.moveVel)
         if speed > speedCap {
             u.moveVel *= speedCap / speed
@@ -1548,6 +1605,23 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             }
         }
 
+        // Keep zombies from drifting through the banana hull.
+        if zombie {
+            var fromPlayer = SIMD3(next.x - player.x, 0, next.z - player.z)
+            let dP = length(fromPlayer)
+            if dP < 7, dP > 0.01 {
+                fromPlayer = (fromPlayer / dP) * (7 - dP)
+                next.x += fromPlayer.x
+                next.z += fromPlayer.z
+            }
+            // Soft ceiling if they somehow get far — yank back.
+            if dP > 38 {
+                let pull = normalize(SIMD3(player.x - next.x, 0, player.z - next.z))
+                next.x += pull.x * cruise * dt * 2
+                next.z += pull.z * cruise * dt * 2
+            }
+        }
+
         let rockR: Float = (hovers ? 0.9 : 0.7) * u.baseScale
         next.y = sampler.height(x: next.x, z: next.z)
         _ = pushOutOfRocks(&next, radius: rockR, height: (hovers ? 1.4 : 1.0) * u.baseScale, cancelVelocity: false)
@@ -1566,7 +1640,6 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let fwd = Math.forwardXZ(yaw: u.heading)
         let spd = length(u.moveVel)
         if isOrange {
-            // Tracked ground feel — terrain pitch/roll + speed rumble.
             u.hoverPhase += dt * (9 + spd * 0.55)
             let bounce = abs(sin(u.hoverPhase * 2.4)) * 0.07 * min(1, spd / 5)
             let shakePitch = sin(u.hoverPhase * 3.3) * 0.035 * min(1, spd / 4)
@@ -1593,14 +1666,28 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         guard engaged else { return }
         let isGrape = u.fruit == .grape
-        let faceLimit: Float = allied ? 0.7 : (isOrange ? 0.55 : (isGrape ? 0.5 : 0.45))
         let toShot = shootAt - next
         let shotDist = length(SIMD2(toShot.x, toShot.z))
-        let fireMax = MissionConfig.fireMax + (isGrape ? 35 : 25)
-        let fireMin: Float = allied ? 12 : MissionConfig.fireMin
+        let fireMax = MissionConfig.fireMax + (isGrape ? 35 : 25) + (zombie ? 50 : (allied ? 40 : 0))
+        let fireMin: Float = (zombie || allied) ? 6 : MissionConfig.fireMin
         let canShoot = shotDist > fireMin && shotDist < fireMax
-        // Face the actual shot target, not a stale aim from earlier in the tick.
         let shotFacing = atan2(toShot.x, toShot.z)
+        let faceLimit: Float = (zombie || allied) ? .pi : (isOrange ? 0.55 : (isGrape ? 0.5 : 0.45))
+        if zombie || allied {
+            var dh = Math.wrapAngle(shotFacing - u.heading)
+            let snap = min(1, 6 * dt)
+            if abs(dh) <= snap {
+                u.heading = shotFacing
+            } else {
+                u.heading = Math.wrapAngle(u.heading + (dh > 0 ? snap : -snap))
+            }
+            if isOrange {
+                u.node.eulerAngles.y = CGFloat(u.heading)
+            } else {
+                let snapFwd = Math.forwardXZ(yaw: u.heading)
+                u.node.simdLook(at: next + snapFwd, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, 1))
+            }
+        }
         if canShoot, abs(Math.wrapAngle(shotFacing - u.heading)) < faceLimit, u.fireCool <= 0 {
             let menace = Float(u.assaultPad?.menace ?? 0)
             if isGrape, !allied {
@@ -1609,25 +1696,31 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 let origin = next + SIMD3(0, muzzleH, 0) + fwd * (1.1 * u.baseScale)
                 spawnGrapeLob(origin: origin, target: shootAt + SIMD3(0, 0.4, 0), fromPlayer: false)
             } else {
-                let baseCool: Float = allied ? 0.85 : (u.isSuper ? 1.05 : 1.45)
-                u.fireCool = max(0.55, baseCool - menace * 0.12)
+                let baseCool: Float = zombie ? 0.4 : (allied ? 0.45 : (u.isSuper ? 1.05 : 1.45))
+                u.fireCool = max(0.32, baseCool - menace * 0.12)
                 let muzzleH: Float = (hovers ? 0.35 : 0.5) * u.baseScale
-                let origin = next + SIMD3(0, muzzleH, 0) + fwd * (0.85 * u.baseScale)
+                let shotFwd = Math.forwardXZ(yaw: u.heading)
+                let origin = next + SIMD3(0, muzzleH + (zombie || allied ? 0.35 : 0), 0) + shotFwd * (0.85 * u.baseScale)
                 let aimPos = shootAt + SIMD3(0, 0.55, 0)
-                spawnBolt(
-                    origin: origin,
-                    dir: normalize(aimPos - origin),
-                    speed: allied ? 52 : ((isOrange ? 44 : (u.isSuper ? 48 : 38)) + menace * 3),
-                    life: 3.6,
-                    fromPlayer: allied,
-                    color: allied
-                        ? NSColor(calibratedRed: 0.35, green: 0.95, blue: 0.3, alpha: 1)
-                        : (hovers
+                if zombie || allied {
+                    spawnZombieAllyBolt(
+                        origin: origin,
+                        dir: normalize(aimPos - origin)
+                    )
+                } else {
+                    spawnBolt(
+                        origin: origin,
+                        dir: normalize(aimPos - origin),
+                        speed: (isOrange ? 44 : (u.isSuper ? 48 : 38)) + menace * 3,
+                        life: 3.6,
+                        fromPlayer: false,
+                        color: hovers
                             ? NSColor(calibratedRed: 0.95, green: 0.45, blue: 0.35, alpha: 1)
                             : (u.isSuper
                                 ? NSColor(calibratedRed: 1.0, green: 0.4, blue: 0.15, alpha: 1)
-                                : NSColor(calibratedRed: 0.3, green: 0.95, blue: 0.4, alpha: 1)))
-                )
+                                : NSColor(calibratedRed: 0.3, green: 0.95, blue: 0.4, alpha: 1))
+                    )
+                }
             }
         }
     }
@@ -2021,10 +2114,12 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         units[ui].faction = .friendly
         units[ui].alerted = true
-        // Hold ground where converted; drop pad so reinforce / garrison math ignores them.
+        units[ui].fireCool = 0
+        units[ui].isZombie = true
+        units[ui].assaultPad = nil
+        // Sentry on the banana — home tracks the player each AI tick.
         let p = units[ui].node.simdPosition
         units[ui].homeXZ = SIMD2(p.x, p.z)
-        units[ui].assaultPad = nil
         hostilesAlive = max(0, hostilesAlive - 1)
         // Charge only spends on a successful convert.
         zombieCharges = max(0, zombieCharges - 1)
@@ -2856,6 +2951,37 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 gravity: 0,
                 blast: 0,
                 damage: MissionConfig.boltDamage
+            )
+        )
+    }
+
+    /// Fat neon-green tracer from converted fruit tanks — easy to see they are shooting.
+    private func spawnZombieAllyBolt(origin: SIMD3<Float>, dir: SIMD3<Float>) {
+        let green = NSColor(calibratedRed: 0.25, green: 1.0, blue: 0.2, alpha: 1)
+        let dash = SCNBox(width: 0.22, height: 0.22, length: 2.4, chamferRadius: 0.04)
+        dash.materials = [Self.glow(green)]
+        let node = SCNNode(geometry: dash)
+        node.simdPosition = origin
+        node.simdLook(at: origin + dir, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, 1))
+        scene.rootNode.addChildNode(node)
+
+        let tip = SCNSphere(radius: 0.2)
+        tip.segmentCount = 8
+        tip.materials = [Self.glow(green)]
+        let tipNode = SCNNode(geometry: tip)
+        tipNode.position = SCNVector3(0, 0, 1.1)
+        node.addChildNode(tipNode)
+
+        projectiles.append(
+            ProjectileState(
+                node: node,
+                velocity: dir * 58,
+                life: 3.8,
+                fromPlayer: true,
+                kind: .bolt,
+                gravity: 0,
+                blast: 0,
+                damage: MissionConfig.boltDamage + 2
             )
         )
     }

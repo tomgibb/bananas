@@ -46,4 +46,7 @@
    <FileRef
       location = "group:Packages/BananaSky">
    </FileRef>
+   <FileRef
+      location = "group:Packages/BananaDark">
+   </FileRef>
 </Workspace>

@@ -12,10 +12,8 @@ final class ControlStripView: NSView {
 
     var onToggleCollapse: (() -> Void)?
     var onActivateButton: ((ControlStripHotspotID) -> Void)?
-    var onOpenCalibrator: (() -> Void)?
 
     private var pressedID: ControlStripHotspotID?
-    private var keyMonitor: Any?
 
     private var stripPlate: NSImage?
     private var collapsedPlate: NSImage?
@@ -46,17 +44,7 @@ final class ControlStripView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
-        installKeyMonitorIfNeeded()
         reloadArt()
-    }
-
-    override func removeFromSuperview() {
-        removeKeyMonitor()
-        super.removeFromSuperview()
-    }
-
-    deinit {
-        removeKeyMonitor()
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -187,25 +175,5 @@ final class ControlStripView: NSView {
                 userInfo: nil
             )
         )
-    }
-
-    private func installKeyMonitorIfNeeded() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.window?.isVisible == true else { return event }
-            let chars = event.charactersIgnoringModifiers ?? ""
-            if chars == "`" || chars == "~" {
-                self.onOpenCalibrator?()
-                return nil
-            }
-            return event
-        }
-    }
-
-    private func removeKeyMonitor() {
-        if let keyMonitor {
-            NSEvent.removeMonitor(keyMonitor)
-            self.keyMonitor = nil
-        }
     }
 }

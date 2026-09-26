@@ -32,9 +32,6 @@ final class ControlStripController {
         stripView.onActivateButton = { [weak self] id in
             self?.activate(id)
         }
-        stripView.onOpenCalibrator = { [weak self] in
-            self?.openCalibrator()
-        }
 
         stripView.isCollapsed = defaults.bool(forKey: Self.collapsedKey)
         stripView.reloadArt()

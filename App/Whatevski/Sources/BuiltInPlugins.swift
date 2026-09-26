@@ -1,6 +1,7 @@
 import AppPlugins
 import BananaJam
 import BananaBoat
+import BananaDark
 import BananaPeel
 import BananaSplit
 import BananaWars
@@ -19,6 +20,7 @@ enum BuiltInPlugins {
             BananaTimePlugin(),
             BananaSkyPlugin(),
             BananaSplitPlugin(),
+            BananaDarkPlugin(),
             BananaBlasterPlugin(),
             BananaWarsPlugin(),
             BananaJamPlugin(),

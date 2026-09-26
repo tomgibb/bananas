@@ -4,7 +4,7 @@ import ChatCore
 import ClassicUI
 
 public final class BananaSkyController: NSViewController, PluginContentControlling {
-    static let contentSize = NSSize(width: 280, height: 320)
+    static let contentSize = NSSize(width: 520, height: 248)
 
     private var appearance: Appearance
     private let defaults: PluginDefaults
@@ -13,8 +13,11 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
     private var zipField: NSTextField?
     private var forecastButton: NSButton?
     private var artView: NSImageView?
-    private var caption: NSTextField?
+    private var headline: NSTextField?
+    private var details: NSTextField?
+    private var daysStack: NSStackView?
     private var task: Task<Void, Never>?
+    private var lastForecast: SkyForecast?
 
     public init(appearance: Appearance, defaults: PluginDefaults, client: SkyClient = SkyClient()) {
         self.appearance = appearance
@@ -99,19 +102,26 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
         art.translatesAutoresizingMaskIntoConstraints = false
         artView = art
 
-        let caption = NSTextField(labelWithString: "Enter a US zip code.")
-        caption.alignment = .center
-        caption.lineBreakMode = .byWordWrapping
-        caption.maximumNumberOfLines = 2
-        caption.font = classic ? ClassicTypography.standard.small : .systemFont(ofSize: 12)
-        caption.textColor = classic ? ClassicColors.standard.bodyText : .labelColor
-        caption.translatesAutoresizingMaskIntoConstraints = false
-        self.caption = caption
+        let headline = makeLabel("Enter a US zip code.", classic: classic, size: classic ? 12 : 13, lines: 2)
+        self.headline = headline
+
+        let details = makeLabel("", classic: classic, size: classic ? 10 : 11, lines: 3)
+        self.details = details
+
+        let days = NSStackView()
+        days.orientation = .horizontal
+        days.alignment = .top
+        days.distribution = .fillEqually
+        days.spacing = 4
+        days.translatesAutoresizingMaskIntoConstraints = false
+        daysStack = days
 
         view.addSubview(field)
         view.addSubview(button)
         view.addSubview(art)
-        view.addSubview(caption)
+        view.addSubview(headline)
+        view.addSubview(details)
+        view.addSubview(days)
 
         let inset: CGFloat = classic ? 8 : 12
         NSLayoutConstraint.activate([
@@ -125,22 +135,49 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
             button.widthAnchor.constraint(equalToConstant: 88),
 
             art.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-            art.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
             art.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 8),
+            art.widthAnchor.constraint(equalToConstant: 128),
+            art.heightAnchor.constraint(equalToConstant: 96),
 
-            caption.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
-            caption.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
-            caption.topAnchor.constraint(equalTo: art.bottomAnchor, constant: 6),
-            caption.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -inset),
-            caption.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            headline.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 8),
+            headline.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
+            headline.topAnchor.constraint(equalTo: art.topAnchor),
+
+            details.leadingAnchor.constraint(equalTo: headline.leadingAnchor),
+            details.trailingAnchor.constraint(equalTo: headline.trailingAnchor),
+            details.topAnchor.constraint(equalTo: headline.bottomAnchor, constant: 2),
+
+            days.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+            days.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
+            days.topAnchor.constraint(equalTo: art.bottomAnchor, constant: 8),
+            days.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -inset),
         ])
+
+        if lastForecast == nil, let raw = defaults.string(forKey: "forecast") {
+            lastForecast = try? JSONDecoder().decode(SkyForecast.self, from: Data(raw.utf8))
+        }
+        if let lastForecast {
+            show(lastForecast)
+        }
+    }
+
+    private func makeLabel(_ text: String, classic: Bool, size: CGFloat, lines: Int) -> NSTextField {
+        let label = NSTextField(labelWithString: text)
+        label.lineBreakMode = .byWordWrapping
+        label.maximumNumberOfLines = lines
+        label.font = classic ? ClassicTypography.charcoal(ofSize: size) : .systemFont(ofSize: size)
+        label.textColor = classic ? ClassicColors.standard.bodyText : .labelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
     }
 
     @objc private func forecastClicked() {
         let zip = zipField?.stringValue ?? ""
         defaults.set(zip, forKey: "zip")
         forecastButton?.isEnabled = false
-        caption?.stringValue = "Looking up \(zip)…"
+        headline?.stringValue = "Looking up \(zip)…"
+        details?.stringValue = ""
+        clearDays()
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
@@ -162,26 +199,94 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
     }
 
     private func show(_ forecast: SkyForecast) {
+        lastForecast = forecast
+        if let data = try? JSONEncoder().encode(forecast) {
+            defaults.set(String(data: data, encoding: .utf8), forKey: "forecast")
+        }
         forecastButton?.isEnabled = true
-        let degrees = Int(forecast.temperatureFahrenheit.rounded())
-        caption?.stringValue = "\(forecast.place)  \(degrees)°  \(forecast.condition.title)"
-        if let image = SkyArt.image(for: forecast.condition) {
-            artView?.image = image
-        } else {
-            artView?.image = nil
+        let now = forecast.now
+        let degrees = Int(now.temperatureFahrenheit.rounded())
+        headline?.stringValue = "\(forecast.place)  \(degrees)°  \(now.condition.title)"
+        details?.stringValue = currentDetails(forecast)
+        artView?.image = SkyArt.image(for: now.condition)
+        fillDays(forecast)
+    }
+
+    private func currentDetails(_ forecast: SkyForecast) -> String {
+        let now = forecast.now
+        let feels = Int(now.feelsLikeFahrenheit.rounded())
+        var lines = [
+            "Feels \(feels)°   \(now.isDay ? "Sun" : "Night")   Clouds \(now.cloudCoverPercent)%   Humidity \(now.humidityPercent)%   Wind \(Int(now.windMph.rounded())) mph",
+            "Precip \(inches(now.precipitationInches))   Rain \(inches(now.rainInches))   Showers \(inches(now.showersInches))   Snow \(inches(now.snowfallInches))",
+        ]
+        if let today = forecast.days.first, let sunrise = today.sunrise, let sunset = today.sunset {
+            lines.append("Sunrise \(clock(sunrise, forecast.timeZone))   Sunset \(clock(sunset, forecast.timeZone))")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func fillDays(_ forecast: SkyForecast) {
+        clearDays()
+        let classic = appearance == .classic
+        let weekday = DateFormatter()
+        weekday.dateFormat = "EEE"
+        weekday.timeZone = forecast.timeZone
+        for day in forecast.days {
+            let column = NSStackView()
+            column.orientation = .vertical
+            column.alignment = .centerX
+            column.spacing = 1
+            let art = NSImageView()
+            art.imageScaling = .scaleProportionallyUpOrDown
+            art.animates = true
+            art.image = SkyArt.image(for: day.condition)
+            art.translatesAutoresizingMaskIntoConstraints = false
+            art.widthAnchor.constraint(equalToConstant: 40).isActive = true
+            art.heightAnchor.constraint(equalToConstant: 30).isActive = true
+            let high = Int(day.highFahrenheit.rounded())
+            let low = Int(day.lowFahrenheit.rounded())
+            let chance = day.precipChancePercent.map { "\($0)%" } ?? "—"
+            column.addArrangedSubview(art)
+            for text in [weekday.string(from: day.date), "\(low)°/\(high)°", inches(day.precipitationInches), chance] {
+                let label = makeLabel(text, classic: classic, size: 10, lines: 1)
+                label.alignment = .center
+                column.addArrangedSubview(label)
+            }
+            daysStack?.addArrangedSubview(column)
         }
     }
 
+    private func clearDays() {
+        daysStack?.arrangedSubviews.forEach {
+            daysStack?.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+    }
+
+    private func inches(_ value: Double) -> String {
+        String(format: "%.2f in", value)
+    }
+
+    private func clock(_ date: Date, _ timeZone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        formatter.timeZone = timeZone
+        return formatter.string(from: date)
+    }
+
     private func showFailure(_ error: SkyServiceError) {
+        lastForecast = nil
         forecastButton?.isEnabled = true
         artView?.image = nil
+        details?.stringValue = ""
+        clearDays()
         switch error {
         case .invalidZip:
-            caption?.stringValue = "Use a 5-digit US zip code."
+            headline?.stringValue = "Use a 5-digit US zip code."
         case .unknownZip:
-            caption?.stringValue = "That zip code was not found."
+            headline?.stringValue = "That zip code was not found."
         case .badResponse:
-            caption?.stringValue = "Forecast unavailable."
+            headline?.stringValue = "Forecast unavailable."
         }
     }
 }

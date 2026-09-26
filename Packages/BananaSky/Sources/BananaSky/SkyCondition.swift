@@ -1,7 +1,7 @@
 import Foundation
 
 /// WMO weather code grouped into a GIF the host can drop in `Resources`.
-public enum SkyCondition: String, CaseIterable, Equatable, Sendable {
+public enum SkyCondition: String, CaseIterable, Equatable, Codable, Sendable {
     case clear
     case partlyCloudy
     case cloudy

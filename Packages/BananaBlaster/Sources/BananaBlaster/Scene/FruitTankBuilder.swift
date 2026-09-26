@@ -55,6 +55,10 @@ enum FruitTankBuilder {
         if kind == .banana {
             return makeArmored(.banana, menace: 0)
         }
+        // Home-base lemons: exact lemon fruit silhouette on tiny tracks.
+        if kind == .lemon {
+            return makeLemonTank()
+        }
         // Enemy Meshy apple / orange / grape when present.
         if (kind == .apple || kind == .orange || kind == .grape),
            let imported = EnemyModelLoader.loadFruit(kind)
@@ -62,6 +66,87 @@ enum FruitTankBuilder {
             return imported
         }
         return makeArmored(kind, menace: menace)
+    }
+
+    /// Bright citrus oval with stem + nipple tips — reads as a real lemon, with toy guns/tracks.
+    private static func makeLemonTank() -> SCNNode {
+        let root = SCNNode()
+        root.name = "target"
+
+        let rind = NSColor(calibratedRed: 1.0, green: 0.9, blue: 0.12, alpha: 1)
+        let rindDeep = NSColor(calibratedRed: 0.92, green: 0.78, blue: 0.08, alpha: 1)
+        let flesh = NSColor(calibratedRed: 1.0, green: 0.97, blue: 0.55, alpha: 1)
+        let stemBrown = NSColor(calibratedRed: 0.35, green: 0.22, blue: 0.08, alpha: 1)
+        let leafGreen = NSColor(calibratedRed: 0.28, green: 0.55, blue: 0.12, alpha: 1)
+
+        let peelMat = peel(rind)
+        peelMat.roughness.contents = NSNumber(value: 0.55)
+        let tipMat = peel(rindDeep)
+        let fleshMat = peel(flesh)
+        let stemMat = peel(stemBrown)
+        let leafMat = peel(leafGreen)
+        let gunMat = metal()
+
+        // Prolate lemon body (long axis = +Z, nose forward).
+        let body = SCNSphere(radius: 0.62)
+        body.segmentCount = 28
+        body.materials = [peelMat]
+        let bodyNode = SCNNode(geometry: body)
+        bodyNode.name = "body"
+        bodyNode.scale = SCNVector3(0.72, 0.78, 1.28)
+        bodyNode.position = SCNVector3(0, 0.72, 0)
+        root.addChildNode(bodyNode)
+
+        // Pointed blossom / stem ends.
+        for z in [-0.78, 0.78] as [CGFloat] {
+            let tip = SCNSphere(radius: 0.2)
+            tip.segmentCount = 16
+            tip.materials = [tipMat]
+            let tipNode = SCNNode(geometry: tip)
+            tipNode.scale = SCNVector3(0.65, 0.65, 1.15)
+            tipNode.position = SCNVector3(0, 0.72, z)
+            root.addChildNode(tipNode)
+        }
+
+        // Stem stub + tiny leaf on top.
+        let stem = SCNCylinder(radius: 0.045, height: 0.16)
+        stem.materials = [stemMat]
+        let stemNode = SCNNode(geometry: stem)
+        stemNode.position = SCNVector3(0, 1.22, -0.12)
+        root.addChildNode(stemNode)
+
+        let leaf = SCNCapsule(capRadius: 0.05, height: 0.28)
+        leaf.materials = [leafMat]
+        let leafNode = SCNNode(geometry: leaf)
+        leafNode.eulerAngles.z = 0.9
+        leafNode.eulerAngles.y = 0.4
+        leafNode.position = SCNVector3(0.12, 1.28, -0.1)
+        root.addChildNode(leafNode)
+
+        // Subtle cheek highlight so it reads juicy, not plastic.
+        let blush = SCNSphere(radius: 0.22)
+        blush.segmentCount = 12
+        blush.materials = [fleshMat]
+        let blushNode = SCNNode(geometry: blush)
+        blushNode.scale = SCNVector3(0.55, 0.7, 0.9)
+        blushNode.position = SCNVector3(0.28, 0.78, 0.1)
+        blushNode.opacity = 0.35
+        root.addChildNode(blushNode)
+
+        // Tiny tread base so it still rolls like a scout.
+        addTreads(to: root, width: 0.95, length: 1.15)
+
+        // Twin peashooters poking out the nose.
+        let barrel = SCNCylinder(radius: 0.045, height: 0.55)
+        barrel.materials = [gunMat]
+        for x in [-0.16, 0.16] as [CGFloat] {
+            let g = SCNNode(geometry: barrel)
+            g.eulerAngles.x = .pi / 2
+            g.position = SCNVector3(x, 0.78, 0.95)
+            root.addChildNode(g)
+        }
+
+        return root
     }
 
     private static func makeArmored(_ kind: FruitKind, menace: Int) -> SCNNode {
