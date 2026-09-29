@@ -150,6 +150,20 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.airstrikeCharge = session.airstrikeCharge
         hud.airstrikeCool = session.airstrikeCool
         hud.airstrikeCallsign = session.airstrikeCallsign
+        hud.airstrikeTokens = session.airstrikeTokens
+        hud.sniperZoomed = session.sniperZoomed
+        hud.sniperAmmo = session.sniperAmmo
+        hud.sniperAmmoMax = MissionConfig.sniperAmmoMax
+        hud.sniperReticleHot = session.sniperReticleHot
+        hud.sniperScopeReadout = session.sniperScopeReadout
+        hud.interactionPrompt = session.interactionPrompt
+        hud.cavePrizeKind = session.cavePrizeKind
+        hud.cavePrizeLooted = session.cavePrizeLooted
+        switch session.controlMode {
+        case .tank: hud.controlModeName = "tank"
+        case .onFoot: hud.controlModeName = "onFoot"
+        case .cave: hud.controlModeName = "cave"
+        }
         hud.loadingLine = session.loadingLine
         hud.loadingFrac = session.loadingFrac
         hud.loadingDoneSteps = session.loadingDoneSteps

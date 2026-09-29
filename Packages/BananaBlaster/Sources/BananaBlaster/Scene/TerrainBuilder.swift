@@ -55,7 +55,7 @@ struct TerrainSolid {
 }
 
 enum TerrainBuilder {
-    static func make(worldSize: Float = 900, resolution: Int = 128) -> (node: SCNNode, sampler: TerrainSampler, solids: [TerrainSolid]) {
+    static func make(worldSize: Float = 2400, resolution: Int = 180) -> (node: SCNNode, sampler: TerrainSampler, solids: [TerrainSolid]) {
         var heights = [Float](repeating: 0, count: resolution * resolution)
         let half = worldSize * 0.5
         let step = worldSize / Float(resolution - 1)
@@ -67,8 +67,10 @@ enum TerrainBuilder {
                 var h = sin(wx * 0.012) * cos(wz * 0.011) * 11
                 h += sin(wx * 0.028 + 0.8) * 5.5
                 h += cos(wz * 0.024 - 1.1) * 5
-                h += exp(-pow((wx - 110) / 42, 2) - pow((wz + 70) / 34, 2)) * 24
-                h += exp(-pow((wx + 125) / 48, 2) - pow((wz - 90) / 38, 2)) * 22
+                h += exp(-pow((wx - 280) / 70, 2) - pow((wz + 180) / 58, 2)) * 28
+                h += exp(-pow((wx + 340) / 80, 2) - pow((wz - 220) / 64, 2)) * 26
+                h += exp(-pow((wx + 80) / 90, 2) - pow((wz + 420) / 72, 2)) * 22
+                h += exp(-pow((wx - 200) / 76, 2) - pow((wz - 360) / 68, 2)) * 20
                 // Flatten Instant Action pads: home + three enemy assault pads.
                 let homePad = sqrt(pow(wx - BaseBuilder.homeXZ.x, 2) + pow(wz - BaseBuilder.homeXZ.y, 2))
                 if homePad < 42 {
@@ -78,6 +80,14 @@ enum TerrainBuilder {
                     let d = sqrt(pow(wx - pad.xz.x, 2) + pow(wz - pad.xz.y, 2))
                     if d < 42 {
                         h *= d / 42
+                    }
+                }
+                // Flatten small aprons at cave mouths.
+                for site in CaveSite.allCases {
+                    let mx = site.mouthXZ
+                    let d = sqrt(pow(wx - mx.x, 2) + pow(wz - mx.y, 2))
+                    if d < 14 {
+                        h *= d / 14
                     }
                 }
                 // Soft bowl near map center for the approach corridor.
@@ -159,7 +169,7 @@ enum TerrainBuilder {
         var rng = SeededRNG(seed: 23)
         let rockTex = TextureFactory.dirt(size: 256)
         var solids: [TerrainSolid] = []
-        for _ in 0..<58 {
+        for _ in 0..<120 {
             let rx = rng.nextFloat(in: -half + 40 ... half - 40)
             let rz = rng.nextFloat(in: -half + 40 ... half - 40)
             if sqrt(rx * rx + rz * rz) < 48 { continue }
@@ -172,6 +182,13 @@ enum TerrainBuilder {
                 if d < 48 { onPad = true; break }
             }
             if onPad { continue }
+            var nearCave = false
+            for site in CaveSite.allCases {
+                let mx = site.mouthXZ
+                let d = sqrt(pow(rx - mx.x, 2) + pow(rz - mx.y, 2))
+                if d < 14 { nearCave = true; break }
+            }
+            if nearCave { continue }
             let w = rng.nextFloat(in: 6 ... 16)
             let h = rng.nextFloat(in: 4.5 ... 14)
             let d = rng.nextFloat(in: 6 ... 15)

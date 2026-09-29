@@ -5,7 +5,7 @@ import ImageIO
 /// Loads the strip faceplate PNGs at their exact pixel size (1 point per pixel).
 /// Nothing is shown unless `strip.png` is present in Resources.
 enum ControlStripArt {
-    /// On-screen width of the expanded strip, and of the plate in the calibrator.
+    /// On-screen width of the expanded strip. The calibrator sizes itself separately.
     static let displayWidth: CGFloat = 500
 
     private static let stripName = "strip"

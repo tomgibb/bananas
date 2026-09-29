@@ -45,6 +45,19 @@ final class HUDView: NSView {
     var airstrikeCharge: Float = 0
     var airstrikeCool: Float = 0
     var airstrikeCallsign: String?
+    var airstrikeTokens: Int = 0
+    var sniperZoomed = false
+    var sniperAmmo: Int = 20
+    var sniperAmmoMax: Int = 20
+    /// Scoped reticle: true when the crosshair is on a disco orb.
+    var sniperReticleHot = false
+    var sniperScopeReadout = ""
+    var interactionPrompt: String?
+    /// tank / onFoot / cave — drives cockpit help lines.
+    var controlModeName: String = "tank"
+    /// Flat Zelda cave shop (nil when not in a cave).
+    var cavePrizeKind: CaveLootKind?
+    var cavePrizeLooted = false
 
     private let peel = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
     private let peelDim = NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.08, alpha: 1)
@@ -73,6 +86,10 @@ final class HUDView: NSView {
             drawLoadingScreen(w: w, h: h)
             return
         }
+        if controlModeName == "cave" {
+            drawCaveShop(w: w, h: h)
+            return
+        }
 
         if cockpit {
             drawBananaInterior(w: w, h: h)
@@ -85,6 +102,13 @@ final class HUDView: NSView {
         drawRadar(cx: 104, cy: 118)
         drawWeapon(origin: NSPoint(x: w - 196, y: 22))
         drawAirstrikeReadout(cx: w * 0.5, y: h * 0.18)
+        drawInteractionPrompt(w: w, h: h)
+        if sniperZoomed {
+            drawSniperScope(w: w, h: h)
+            drawSniperAmmo(w: w, h: h)
+        } else if controlModeName == "onFoot" {
+            drawSniperAmmo(w: w, h: h)
+        }
 
         if let bannerOverlay, missionOverlay == nil {
             let ba: [NSAttributedString.Key: Any] = [
@@ -368,7 +392,7 @@ final class HUDView: NSView {
             )
         }
 
-        let tip = "HOLD X  AIRSTRIKE   ·   G  PEEL   ·   Z  ZOMBIE   ·   SHIFT  JETS"
+        let tip = "HOLD X  AIRSTRIKE   ·   F  PEEL   ·   Z  ZOMBIE   ·   SHIFT  JETS"
         let ta: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
             .foregroundColor: peelDim,
@@ -675,19 +699,49 @@ final class HUDView: NSView {
         angledPanel(rect, notch: 16).fill(with: metal)
         angledPanel(rect, notch: 16).stroke(with: peel, width: 1.6)
         ("COCKPIT" as NSString).draw(at: NSPoint(x: origin.x + 10, y: origin.y + 202), withAttributes: labelAttrs())
-        let rows = [
-            "W/S  THROTTLE",
-            "A/D  STRAFE",
-            "MOUSE  AIM",
-            "SPACE  FIRE",
-            "HOLD G  PEEL",
-            "Z  ZOMBIE",
-            "HOLD X  STRIKE",
-            "HOLD SHIFT  JETS",
-            "TAP-TAP  BOOST",
-            "F  ENTER",
-        ]
-        for (i, row) in rows.enumerated() {
+        let rows: [String]
+        switch controlModeName {
+        case "cave":
+            rows = [
+                "E  TAKE",
+                "L  LEAVE",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ]
+        case "onFoot":
+            rows = [
+                "W/S  WALK",
+                "A/D  STRAFE",
+                "MOUSE  LOOK",
+                "T  SNIPER",
+                "FIRE  LASER",
+                "E  BOARD",
+                "E  ENTER",
+                "",
+                "",
+                "",
+            ]
+        default:
+            rows = [
+                "W/S  THROTTLE",
+                "WW  SPRINT",
+                "A/D  STRAFE",
+                "MOUSE  AIM",
+                "SPACE  FIRE",
+                "HOLD F  PEEL",
+                "Z  ZOMBIE",
+                "HOLD X  STRIKE",
+                "SHIFT  JETS/BOOST",
+                "E  EJECT",
+            ]
+        }
+        for (i, row) in rows.enumerated() where !row.isEmpty {
             (row as NSString).draw(
                 at: NSPoint(x: origin.x + 12, y: origin.y + 180 - CGFloat(i) * 16),
                 withAttributes: labelAttrs(size: 9)
@@ -696,13 +750,306 @@ final class HUDView: NSView {
         (vehicleName as NSString).draw(at: NSPoint(x: origin.x + 12, y: origin.y + 8), withAttributes: labelAttrs())
     }
 
+    private func drawInteractionPrompt(w: CGFloat, h: CGFloat) {
+        guard let interactionPrompt, !interactionPrompt.isEmpty else { return }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .bold),
+            .foregroundColor: peel,
+        ]
+        let size = (interactionPrompt as NSString).size(withAttributes: attrs)
+        let y = h * 0.34
+        let pad = NSRect(x: (w - size.width) * 0.5 - 14, y: y - 6, width: size.width + 28, height: size.height + 12)
+        angledPanel(pad, notch: 8).fill(with: metal)
+        angledPanel(pad, notch: 8).stroke(with: peel, width: 1.4)
+        (interactionPrompt as NSString).draw(
+            at: NSPoint(x: (w - size.width) * 0.5, y: y),
+            withAttributes: attrs
+        )
+    }
+
+    /// Flat Zelda shop: solid black with a plain rectangular peek for the 3D prize.
+    private func drawCaveShop(w: CGFloat, h: CGFloat) {
+        let floating3D = !cavePrizeLooted
+            && (cavePrizeKind.map { CaveBuilder.usesFloatingShopPrize($0) } ?? false)
+        // Half the old ~300px icon; no circle — just black around a soft window.
+        let holeW: CGFloat = 220
+        let holeH: CGFloat = 180
+
+        if floating3D {
+            let outer = NSBezierPath(rect: bounds)
+            let hole = NSBezierPath(rect: NSRect(
+                x: (w - holeW) * 0.5,
+                y: h * 0.48 - holeH * 0.5,
+                width: holeW,
+                height: holeH
+            ))
+            outer.append(hole.reversed)
+            NSColor.black.setFill()
+            outer.fill()
+        } else {
+            NSColor.black.setFill()
+            NSBezierPath(rect: bounds).fill()
+        }
+
+        let title = cavePrizeLooted ? "ALREADY TAKEN" : (cavePrizeKind.map {
+            switch $0 {
+            case .zombiePack: "ZOMBIE PACK"
+            case .lemon: "LEMON SCOUT"
+            case .nukeToken: "BIG SHOT"
+            }
+        } ?? "CAVE")
+        let ta: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 22, weight: .bold),
+            .foregroundColor: NSColor.white,
+            .kern: 2.0,
+        ]
+        let ts = (title as NSString).size(withAttributes: ta)
+        (title as NSString).draw(
+            at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.72),
+            withAttributes: ta
+        )
+
+        if !cavePrizeLooted, let kind = cavePrizeKind, !CaveBuilder.usesFloatingShopPrize(kind) {
+            drawCavePrizeIcon(kind, center: NSPoint(x: w * 0.5, y: h * 0.48), size: 300)
+        }
+
+        let prompt = interactionPrompt ?? (cavePrizeLooted ? "L  LEAVE" : "E  TAKE   ·   L  LEAVE")
+        let pa: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 16, weight: .bold),
+            .foregroundColor: peel,
+        ]
+        let ps = (prompt as NSString).size(withAttributes: pa)
+        (prompt as NSString).draw(
+            at: NSPoint(x: (w - ps.width) * 0.5, y: h * 0.18),
+            withAttributes: pa
+        )
+    }
+
+    private func drawCavePrizeIcon(_ kind: CaveLootKind, center: NSPoint, size: CGFloat) {
+        switch kind {
+        case .zombiePack:
+            let r = size * 0.14
+            let green = NSColor(calibratedRed: 0.25, green: 0.95, blue: 0.35, alpha: 1)
+            green.setFill()
+            for i in 0..<3 {
+                let ang = CGFloat(i) / 3 * (.pi * 2) - .pi / 2
+                let ox = center.x + cos(ang) * size * 0.22
+                let oy = center.y + sin(ang) * size * 0.18
+                NSBezierPath(ovalIn: NSRect(x: ox - r, y: oy - r, width: r * 2, height: r * 2)).fill()
+            }
+        case .lemon:
+            drawLemonScoutPrize(center: center, size: size)
+        case .nukeToken:
+            // Simple still banana silhouette (~300px).
+            let peelC = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
+            peelC.setFill()
+            let path = NSBezierPath()
+            let s = size * 0.5
+            path.move(to: NSPoint(x: center.x - s * 0.15, y: center.y + s * 0.85))
+            path.curve(
+                to: NSPoint(x: center.x + s * 0.35, y: center.y - s * 0.75),
+                controlPoint1: NSPoint(x: center.x + s * 0.55, y: center.y + s * 0.55),
+                controlPoint2: NSPoint(x: center.x + s * 0.75, y: center.y - s * 0.15)
+            )
+            path.curve(
+                to: NSPoint(x: center.x - s * 0.35, y: center.y - s * 0.55),
+                controlPoint1: NSPoint(x: center.x + s * 0.05, y: center.y - s * 0.95),
+                controlPoint2: NSPoint(x: center.x - s * 0.55, y: center.y - s * 0.85)
+            )
+            path.curve(
+                to: NSPoint(x: center.x - s * 0.15, y: center.y + s * 0.85),
+                controlPoint1: NSPoint(x: center.x - s * 0.05, y: center.y - s * 0.05),
+                controlPoint2: NSPoint(x: center.x - s * 0.65, y: center.y + s * 0.45)
+            )
+            path.close()
+            path.fill()
+        }
+    }
+
+    /// Matches `FruitTankBuilder.makeLemonTank` — citrus body, stem/leaf, treads, twin peashooters.
+    private func drawLemonScoutPrize(center: NSPoint, size: CGFloat) {
+        let rind = NSColor(calibratedRed: 1.0, green: 0.9, blue: 0.12, alpha: 1)
+        let rindDeep = NSColor(calibratedRed: 0.92, green: 0.78, blue: 0.08, alpha: 1)
+        let flesh = NSColor(calibratedRed: 1.0, green: 0.97, blue: 0.55, alpha: 0.55)
+        let stemBrown = NSColor(calibratedRed: 0.35, green: 0.22, blue: 0.08, alpha: 1)
+        let leafGreen = NSColor(calibratedRed: 0.28, green: 0.55, blue: 0.12, alpha: 1)
+        let tread = NSColor(calibratedWhite: 0.12, alpha: 1)
+        let gun = NSColor(calibratedWhite: 0.18, alpha: 1)
+
+        let s = size * 0.5
+        // Nose points right (forward), same silhouette as the in-game scout.
+        let bodyW = s * 1.28
+        let bodyH = s * 0.78
+        let bodyY = center.y + s * 0.02
+
+        // Treads under the hull.
+        tread.setFill()
+        let treadH = s * 0.14
+        let treadW = s * 0.95
+        let treadY = bodyY - bodyH * 0.55 - treadH * 0.35
+        for dx in [-s * 0.38, s * 0.38] as [CGFloat] {
+            NSBezierPath(roundedRect: NSRect(
+                x: center.x + dx - treadW * 0.22,
+                y: treadY,
+                width: treadW * 0.44,
+                height: treadH
+            ), xRadius: 3, yRadius: 3).fill()
+        }
+        // Cross-links between treads.
+        NSBezierPath(rect: NSRect(
+            x: center.x - treadW * 0.28,
+            y: treadY + treadH * 0.25,
+            width: treadW * 0.56,
+            height: treadH * 0.45
+        )).fill()
+
+        // Prolate lemon body.
+        rind.setFill()
+        NSBezierPath(ovalIn: NSRect(
+            x: center.x - bodyW * 0.5,
+            y: bodyY - bodyH * 0.5,
+            width: bodyW,
+            height: bodyH
+        )).fill()
+
+        // Pointed blossom / stem tips.
+        rindDeep.setFill()
+        let tipR = s * 0.16
+        for dx in [-bodyW * 0.48, bodyW * 0.48] as [CGFloat] {
+            NSBezierPath(ovalIn: NSRect(
+                x: center.x + dx - tipR * 0.55,
+                y: bodyY - tipR * 0.55,
+                width: tipR * 1.1,
+                height: tipR * 1.1
+            )).fill()
+        }
+
+        // Cheek highlight.
+        flesh.setFill()
+        NSBezierPath(ovalIn: NSRect(
+            x: center.x + s * 0.08,
+            y: bodyY + s * 0.02,
+            width: s * 0.28,
+            height: s * 0.32
+        )).fill()
+
+        // Stem stub + leaf on top-rear.
+        stemBrown.setFill()
+        NSBezierPath(roundedRect: NSRect(
+            x: center.x - s * 0.18,
+            y: bodyY + bodyH * 0.42,
+            width: s * 0.08,
+            height: s * 0.18
+        ), xRadius: 2, yRadius: 2).fill()
+
+        leafGreen.setFill()
+        let leaf = NSBezierPath()
+        leaf.move(to: NSPoint(x: center.x - s * 0.1, y: bodyY + bodyH * 0.52))
+        leaf.curve(
+            to: NSPoint(x: center.x + s * 0.22, y: bodyY + bodyH * 0.62),
+            controlPoint1: NSPoint(x: center.x - s * 0.02, y: bodyY + bodyH * 0.72),
+            controlPoint2: NSPoint(x: center.x + s * 0.12, y: bodyY + bodyH * 0.78)
+        )
+        leaf.curve(
+            to: NSPoint(x: center.x - s * 0.1, y: bodyY + bodyH * 0.52),
+            controlPoint1: NSPoint(x: center.x + s * 0.18, y: bodyY + bodyH * 0.48),
+            controlPoint2: NSPoint(x: center.x + s * 0.02, y: bodyY + bodyH * 0.48)
+        )
+        leaf.close()
+        leaf.fill()
+
+        // Twin peashooters from the nose.
+        gun.setFill()
+        let barrelL = s * 0.42
+        let barrelH = s * 0.055
+        for dy in [-s * 0.1, s * 0.1] as [CGFloat] {
+            NSBezierPath(roundedRect: NSRect(
+                x: center.x + bodyW * 0.42,
+                y: bodyY + dy - barrelH * 0.5,
+                width: barrelL,
+                height: barrelH
+            ), xRadius: 2, yRadius: 2).fill()
+        }
+    }
+
+    private func drawSniperScope(w: CGFloat, h: CGFloat) {
+        let cx = w * 0.5
+        let cy = h * 0.5
+        let r = min(w, h) * 0.34
+        let locked = sniperReticleHot
+        let ink = locked
+            ? NSColor(calibratedRed: 1.0, green: 0.28, blue: 0.18, alpha: 1)
+            : NSColor(calibratedWhite: 0.92, alpha: 0.9)
+
+        // Thick black glass outside the scope.
+        let outer = NSBezierPath(rect: bounds)
+        let hole = NSBezierPath(ovalIn: NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+        outer.append(hole.reversed)
+        NSColor(calibratedWhite: 0, alpha: 0.88).setFill()
+        outer.fill()
+
+        ink.withAlphaComponent(0.85).setStroke()
+        let ring = NSBezierPath(ovalIn: NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+        ring.lineWidth = locked ? 2.4 : 1.2
+        ring.stroke()
+        let inner = NSBezierPath(ovalIn: NSRect(x: cx - r * 0.62, y: cy - r * 0.62, width: r * 1.24, height: r * 1.24))
+        inner.lineWidth = 0.6
+        inner.stroke()
+
+        // Mil ticks, open center so the target stays visible.
+        let cross = NSBezierPath()
+        let gap: CGFloat = locked ? 5 : 7
+        let arm: CGFloat = locked ? 46 : 34
+        cross.move(to: NSPoint(x: cx - arm, y: cy))
+        cross.line(to: NSPoint(x: cx - gap, y: cy))
+        cross.move(to: NSPoint(x: cx + gap, y: cy))
+        cross.line(to: NSPoint(x: cx + arm, y: cy))
+        cross.move(to: NSPoint(x: cx, y: cy - arm))
+        cross.line(to: NSPoint(x: cx, y: cy - gap))
+        cross.move(to: NSPoint(x: cx, y: cy + gap))
+        cross.line(to: NSPoint(x: cx, y: cy + arm))
+        cross.lineWidth = locked ? 1.6 : 1.0
+        cross.stroke()
+
+        if locked {
+            let box: CGFloat = 18
+            let mark = NSBezierPath(rect: NSRect(x: cx - box, y: cy - box, width: box * 2, height: box * 2))
+            mark.lineWidth = 1.4
+            mark.stroke()
+        }
+
+        let hint = sniperScopeReadout.isEmpty ? (locked ? "ON TARGET" : "NO TARGET") : sniperScopeReadout
+        let ha: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
+            .foregroundColor: ink,
+        ]
+        let hs = (hint as NSString).size(withAttributes: ha)
+        (hint as NSString).draw(at: NSPoint(x: cx - hs.width * 0.5, y: cy - r * 0.78), withAttributes: ha)
+    }
+
+    private func drawSniperAmmo(w: CGFloat, h: CGFloat) {
+        let label = "LASER  \(sniperAmmo)/\(sniperAmmoMax)"
+        let color = sniperAmmo > 0 ? peel : foe
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
+            .foregroundColor: color,
+        ]
+        let size = (label as NSString).size(withAttributes: attrs)
+        let origin = NSPoint(x: w - size.width - 28, y: h * 0.42)
+        let pad = NSRect(x: origin.x - 10, y: origin.y - 4, width: size.width + 20, height: size.height + 8)
+        angledPanel(pad, notch: 6).fill(with: metal)
+        angledPanel(pad, notch: 6).stroke(with: color, width: 1.2)
+        (label as NSString).draw(at: origin, withAttributes: attrs)
+    }
+
     private func drawScrap(cx: CGFloat, y: CGFloat) {
-        let width: CGFloat = shieldFrac > 0.02 ? 380 : 300
+        let width: CGFloat = shieldFrac > 0.02 || airstrikeTokens > 0 ? 420 : 300
         let rect = NSRect(x: cx - width * 0.5, y: y - 8, width: width, height: 28)
         angledPanel(rect, notch: 10).fill(with: metal)
         angledPanel(rect, notch: 10).stroke(with: peel, width: 1.6)
         let shieldBit = shieldFrac > 0.02 ? String(format: "  SHIELD %d%%", Int(shieldFrac * 100)) : ""
-        let text = "SCRAP  \(score)     HULL  \(Int(health))     LIVES  \(livesRemaining)/\(livesMax)\(shieldBit)"
+        let nukeBit = airstrikeTokens > 0 ? "  BIG SHOT +\(airstrikeTokens)" : ""
+        let text = "SCRAP  \(score)     HULL  \(Int(health))     LIVES  \(livesRemaining)/\(livesMax)\(shieldBit)\(nukeBit)"
         let attrs = labelAttrs(size: 11)
         let size = (text as NSString).size(withAttributes: attrs)
         (text as NSString).draw(at: NSPoint(x: cx - size.width * 0.5, y: y - 2), withAttributes: attrs)
@@ -796,10 +1143,15 @@ final class HUDView: NSView {
         let sa = sin(heading)
         let range: Float = MissionConfig.radarRange
 
+        // Body frame: forward → up on the disc, visual right → right on the disc.
+        // Negate lateral so world-right matches screen-right (not a 180° map flip).
         func local(_ x: Float, _ z: Float) -> (CGFloat, CGFloat) {
-            let lx = x * ca - z * sa
-            let lz = x * sa + z * ca
-            return (cx + CGFloat(lx / range) * (r - 10), cy + CGFloat(lz / range) * (r - 10))
+            let right = x * ca - z * sa
+            let fwd = x * sa + z * ca
+            return (
+                cx - CGFloat(right / range) * (r - 10),
+                cy + CGFloat(fwd / range) * (r - 10)
+            )
         }
 
         for b in blips {
@@ -826,6 +1178,12 @@ final class HUDView: NSView {
             case .tank:
                 if dist < r - 8 {
                     NSBezierPath(rect: NSRect(x: px - 2.5, y: py - 2.5, width: 5, height: 5)).fill()
+                }
+            case .cave:
+                let purple = NSColor(calibratedRed: 0.72, green: 0.38, blue: 1.0, alpha: 1)
+                purple.setFill()
+                if dist < r - 8 {
+                    NSBezierPath(ovalIn: NSRect(x: px - 4, y: py - 4, width: 8, height: 8)).fill()
                 }
             }
         }
@@ -863,7 +1221,27 @@ final class HUDView: NSView {
     private func drawWeapon(origin: NSPoint) {
         let rect = NSRect(x: origin.x, y: origin.y, width: 178, height: 124)
         angledPanel(rect, notch: 14).fill(with: metal)
-        angledPanel(rect, notch: 14).stroke(with: peel, width: 1.6)
+        let critical = health <= 35
+        if critical {
+            let pulse = 0.35 + 0.65 * CGFloat(0.5 + 0.5 * sin(titleBlinkPhase * 7))
+            // Outer glow — large pulsing red frame around the whole panel.
+            let outer = rect.insetBy(dx: -10, dy: -10)
+            angledPanel(outer, notch: 18).stroke(
+                with: foe.withAlphaComponent(pulse * 0.35),
+                width: 10
+            )
+            let mid = rect.insetBy(dx: -5, dy: -5)
+            angledPanel(mid, notch: 16).stroke(
+                with: foe.withAlphaComponent(pulse * 0.7),
+                width: 5.5
+            )
+            angledPanel(rect, notch: 14).stroke(
+                with: foe.withAlphaComponent(pulse),
+                width: 3.5
+            )
+        } else {
+            angledPanel(rect, notch: 14).stroke(with: peel, width: 1.6)
+        }
 
         metalEdge.setFill()
         NSBezierPath(rect: NSRect(x: origin.x + 10, y: origin.y + 22, width: 12, height: 84)).fill()
@@ -909,7 +1287,7 @@ final class HUDView: NSView {
             height: 4
         )).fill()
 
-        let peelLabel = grenadeCharge > 0.02 ? String(format: "PEEL  %d%%", Int(grenadeCharge * 100)) : "PEEL   G"
+        let peelLabel = grenadeCharge > 0.02 ? String(format: "PEEL  %d%%", Int(grenadeCharge * 100)) : "PEEL   F"
         (peelLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 24), withAttributes: labelAttrs())
 
         let zombieLabel: String

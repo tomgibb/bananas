@@ -56,7 +56,7 @@ public protocol PluginHost: AnyObject {
     /// Bring the Friends window forward (create if needed).
     func showFriends()
 
-    /// Primary Bananas-menu launch for every other plugin (first menu item each).
+    /// Primary BananaApps-menu launch for every other plugin (first menu item each).
     func otherPluginLaunches(excluding pluginID: String) -> [PluginLaunch]
 
     // MARK: Session / profile bridge (editor plugins)

@@ -11,11 +11,11 @@ Install Prosody from https://prosody.im/download/package_repository or Homebrew 
 3. Create two accounts, for example:
    `prosodyctl register tom localhost 'a-local-password'`
    `prosodyctl register adam localhost 'a-local-password'`
-4. Keep the Whatevski scheme on `MockMessagingClient` until those accounts answer. Then swap the app onto `XMPPMessagingClient` (localhost:5222, domain `localhost`).
+4. Keep the Bananas scheme on `MockMessagingClient` until those accounts answer. Then swap the app onto `XMPPMessagingClient` (localhost:5222, domain `localhost`).
 
 The local config leaves `c2s` encryption optional so a first loop can run without certificates. Production (M9) requires TLS.
 
-Federation is toggled with `federation_enabled` in the Prosody config (`false` by default; set `true` and restart Prosody to allow s2s for testing — open 5269 if needed). Open in-band registration is off. Invites are required for signup: a signed-in user gets a token via **Friends → Get Invite…** and shares it however they like. That needs `allow_user_invites = true` **on the VirtualHost** (and a Prosody reload) so invites include registration (`ibr=y`). Without it, Prosody only issues contact invites. Operator `prosodyctl register` is still enough for the Tom ↔ Adam loop.
+Federation is toggled with `federation_enabled` in the Prosody config (`false` by default; set `true` and restart Prosody to allow s2s for testing — open 5269 if needed). Open in-band registration is off. Invites are required for signup: a signed-in user gets a token via **BananaApps → BananaChat → Friends → Get Invite…** and shares it however they like. That needs `allow_user_invites = true` **on the VirtualHost** (and a Prosody reload) so invites include registration (`ibr=y`). Without it, Prosody only issues contact invites. Operator `prosodyctl register` is still enough for the Tom ↔ Adam loop.
 
 `mod_require_whatevski` rejects c2s binds whose resource is not `whatevski` (Banana’s client resource). That blocks other XMPP apps casually; it is spoofable if someone sets that resource on purpose. `unrestricted_c2s_users` (`tom`, `clyde`) may bind any resource.
 

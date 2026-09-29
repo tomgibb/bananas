@@ -1,0 +1,739 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 100;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000020 /* ClassicUI in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000030 /* ClassicUI */; };
+		A10000000000000000000021 /* ChatCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000031 /* ChatCore */; };
+		A10000000000000000000022 /* ChatMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000032 /* ChatMessaging */; };
+		A10000000000000000000023 /* ChatPersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000033 /* ChatPersistence */; };
+		A10000000000000000000024 /* ChatXMPP in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000034 /* ChatXMPP */; };
+		A10000000000000000000025 /* ClassicUI in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000035 /* ClassicUI */; };
+		A10000000000000000000026 /* BeOSUI in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000036 /* BeOSUI */; };
+		A10000000000000000000027 /* AppPlugins in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000037 /* AppPlugins */; };
+		A10000000000000000000028 /* FolderMusicPlayer in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000038 /* FolderMusicPlayer */; };
+		A10000000000000000000029 /* ProfilePages in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000039 /* ProfilePages */; };
+		A1000000000000000000002A /* BananaTime in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003A /* BananaTime */; };
+		A1000000000000000000002B /* BananaScope in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003B /* BananaScope */; };
+		A1000000000000000000002C /* BananaBlaster in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003C /* BananaBlaster */; };
+		A1000000000000000000002D /* BananaWars in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003D /* BananaWars */; };
+		A1000000000000000000002E /* BananaJam in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003E /* BananaJam */; };
+		A1000000000000000000002F /* BananaBoat in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000003F /* BananaBoat */; };
+		A10000000000000000000090 /* BananaPeel in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000091 /* BananaPeel */; };
+		A10000000000000000000092 /* BananaSky in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000093 /* BananaSky */; };
+		A100000000000000000000A0 /* BananaDark in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000A1 /* BananaDark */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000002 /* Bananas.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bananas.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000003 /* ClassicUIShowcase.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClassicUIShowcase.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000070 /* BeOSUIShowcase.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BeOSUIShowcase.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A10000000000000000000004 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000005 /* ../../Examples/ClassicUIShowcase */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ../../Examples/ClassicUIShowcase;
+			sourceTree = SOURCE_ROOT;
+		};
+		A10000000000000000000071 /* ../../Examples/BeOSUIShowcase */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ../../Examples/BeOSUIShowcase;
+			sourceTree = SOURCE_ROOT;
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				A10000000000000000000020 /* ClassicUI in Frameworks */,
+				A10000000000000000000021 /* ChatCore in Frameworks */,
+				A10000000000000000000022 /* ChatMessaging in Frameworks */,
+				A10000000000000000000023 /* ChatPersistence in Frameworks */,
+				A10000000000000000000024 /* ChatXMPP in Frameworks */,
+				A10000000000000000000027 /* AppPlugins in Frameworks */,
+				A10000000000000000000028 /* FolderMusicPlayer in Frameworks */,
+				A10000000000000000000029 /* ProfilePages in Frameworks */,
+				A1000000000000000000002A /* BananaTime in Frameworks */,
+				A1000000000000000000002B /* BananaScope in Frameworks */,
+				A1000000000000000000002C /* BananaBlaster in Frameworks */,
+				A1000000000000000000002D /* BananaWars in Frameworks */,
+				A1000000000000000000002E /* BananaJam in Frameworks */,
+				A1000000000000000000002F /* BananaBoat in Frameworks */,
+				A10000000000000000000090 /* BananaPeel in Frameworks */,
+				A10000000000000000000092 /* BananaSky in Frameworks */,
+				A100000000000000000000A0 /* BananaDark in Frameworks */,
+			);
+		};
+		A10000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				A10000000000000000000025 /* ClassicUI in Frameworks */,
+			);
+		};
+		A10000000000000000000072 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				A10000000000000000000026 /* BeOSUI in Frameworks */,
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000008 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000004 /* Sources */,
+				A10000000000000000000005 /* ../../Examples/ClassicUIShowcase */,
+				A10000000000000000000071 /* ../../Examples/BeOSUIShowcase */,
+				A10000000000000000000009 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000009 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000002 /* Bananas.app */,
+				A10000000000000000000003 /* ClassicUIShowcase.app */,
+				A10000000000000000000070 /* BeOSUIShowcase.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1000000000000000000000A /* Bananas */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000040 /* Build configuration list for PBXNativeTarget "Bananas" */;
+			buildPhases = (
+				A1000000000000000000000C /* Sources */,
+				A10000000000000000000006 /* Frameworks */,
+				A1000000000000000000000E /* Resources */,
+				A10000000000000000000010 /* Strip Finder Detritus */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000004 /* Sources */,
+			);
+			name = Bananas;
+			packageProductDependencies = (
+				A10000000000000000000030 /* ClassicUI */,
+				A10000000000000000000031 /* ChatCore */,
+				A10000000000000000000032 /* ChatMessaging */,
+				A10000000000000000000033 /* ChatPersistence */,
+				A10000000000000000000034 /* ChatXMPP */,
+				A10000000000000000000037 /* AppPlugins */,
+				A10000000000000000000038 /* FolderMusicPlayer */,
+				A10000000000000000000039 /* ProfilePages */,
+				A1000000000000000000003A /* BananaTime */,
+				A1000000000000000000003B /* BananaScope */,
+				A1000000000000000000003C /* BananaBlaster */,
+				A1000000000000000000003D /* BananaWars */,
+				A1000000000000000000003E /* BananaJam */,
+				A1000000000000000000003F /* BananaBoat */,
+				A10000000000000000000091 /* BananaPeel */,
+				A10000000000000000000093 /* BananaSky */,
+				A100000000000000000000A1 /* BananaDark */,
+			);
+			productName = Banana;
+			productReference = A10000000000000000000002 /* Bananas.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1000000000000000000000B /* ClassicUIShowcase */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000041 /* Build configuration list for PBXNativeTarget "ClassicUIShowcase" */;
+			buildPhases = (
+				A1000000000000000000000D /* Sources */,
+				A10000000000000000000007 /* Frameworks */,
+				A1000000000000000000000F /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000005 /* ../../Examples/ClassicUIShowcase */,
+			);
+			name = ClassicUIShowcase;
+			packageProductDependencies = (
+				A10000000000000000000035 /* ClassicUI */,
+			);
+			productName = ClassicUIShowcase;
+			productReference = A10000000000000000000003 /* ClassicUIShowcase.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000080 /* BeOSUIShowcase */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000043 /* Build configuration list for PBXNativeTarget "BeOSUIShowcase" */;
+			buildPhases = (
+				A10000000000000000000073 /* Sources */,
+				A10000000000000000000072 /* Frameworks */,
+				A10000000000000000000074 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000071 /* ../../Examples/BeOSUIShowcase */,
+			);
+			name = BeOSUIShowcase;
+			packageProductDependencies = (
+				A10000000000000000000036 /* BeOSUI */,
+			);
+			productName = BeOSUIShowcase;
+			productReference = A10000000000000000000070 /* BeOSUIShowcase.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					A1000000000000000000000A = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					A1000000000000000000000B = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					A10000000000000000000080 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = A10000000000000000000042 /* Build configuration list for PBXProject "Bananas" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000008;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A10000000000000000000050 /* XCLocalSwiftPackageReference "../../Packages/ClassicUI" */,
+				A10000000000000000000051 /* XCLocalSwiftPackageReference "../../Packages/ChatCore" */,
+				A10000000000000000000052 /* XCLocalSwiftPackageReference "../../Packages/ChatMessaging" */,
+				A10000000000000000000053 /* XCLocalSwiftPackageReference "../../Packages/ChatPersistence" */,
+				A10000000000000000000054 /* XCLocalSwiftPackageReference "../../Packages/ChatXMPP" */,
+				A10000000000000000000055 /* XCLocalSwiftPackageReference "../../Packages/BeOSUI" */,
+				A10000000000000000000056 /* XCLocalSwiftPackageReference "../../Packages/AppPlugins" */,
+				A10000000000000000000057 /* XCLocalSwiftPackageReference "../../Packages/FolderMusicPlayer" */,
+				A10000000000000000000058 /* XCLocalSwiftPackageReference "../../Packages/ProfilePages" */,
+				A10000000000000000000059 /* XCLocalSwiftPackageReference "../../Packages/BananaTime" */,
+				A1000000000000000000005A /* XCLocalSwiftPackageReference "../../Packages/BananaScope" */,
+				A1000000000000000000005B /* XCLocalSwiftPackageReference "../../Packages/BananaBlaster" */,
+				A1000000000000000000005C /* XCLocalSwiftPackageReference "../../Packages/BananaWars" */,
+				A1000000000000000000005D /* XCLocalSwiftPackageReference "../../Packages/BananaJam" */,
+				A1000000000000000000005E /* XCLocalSwiftPackageReference "../../Packages/BananaBoat" */,
+				A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */,
+				A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */,
+				A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = A10000000000000000000009 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1000000000000000000000A /* Bananas */,
+				A1000000000000000000000B /* ClassicUIShowcase */,
+				A10000000000000000000080 /* BeOSUIShowcase */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1000000000000000000000E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		A1000000000000000000000F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		A10000000000000000000074 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000010 /* Strip Finder Detritus */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			name = "Strip Finder Detritus";
+			shellPath = /bin/sh;
+			shellScript = (
+				"# Finder custom icons leave Icon\\r + resource forks that break codesign.",
+				"APP=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}\"",
+				"if [ -d \"$APP\" ]; then",
+				"  find \"$APP\" -name $'Icon\\r' -delete 2>/dev/null || true",
+				"  xattr -cr \"$APP\" 2>/dev/null || true",
+				"fi",
+				"",
+			);
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A1000000000000000000000C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		A1000000000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		A10000000000000000000073 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000060 /* Debug configuration for PBXProject "Bananas" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A10000000000000000000061 /* Release configuration for PBXProject "Bananas" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A10000000000000000000062 /* Debug configuration for PBXNativeTarget "Bananas" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = SplitIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 96WFKQ229T;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Bananas;
+				INFOPLIST_KEY_CFBundleName = Bananas;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.redhooktech.bananas;
+				PRODUCT_NAME = Bananas;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000063 /* Release configuration for PBXNativeTarget "Bananas" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = SplitIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 96WFKQ229T;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Bananas;
+				INFOPLIST_KEY_CFBundleName = Bananas;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.redhooktech.bananas;
+				PRODUCT_NAME = Bananas;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A10000000000000000000064 /* Debug configuration for PBXNativeTarget "ClassicUIShowcase" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = ClassicUIShowcase;
+				INFOPLIST_KEY_CFBundleName = ClassicUIShowcase;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.classicuishowcase;
+				PRODUCT_NAME = ClassicUIShowcase;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000065 /* Release configuration for PBXNativeTarget "ClassicUIShowcase" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = ClassicUIShowcase;
+				INFOPLIST_KEY_CFBundleName = ClassicUIShowcase;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.classicuishowcase;
+				PRODUCT_NAME = ClassicUIShowcase;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A10000000000000000000066 /* Debug configuration for PBXNativeTarget "BeOSUIShowcase" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = BeOSUIShowcase;
+				INFOPLIST_KEY_CFBundleName = BeOSUIShowcase;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.beosuishowcase;
+				PRODUCT_NAME = BeOSUIShowcase;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000067 /* Release configuration for PBXNativeTarget "BeOSUIShowcase" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = BeOSUIShowcase;
+				INFOPLIST_KEY_CFBundleName = BeOSUIShowcase;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.beosuishowcase;
+				PRODUCT_NAME = BeOSUIShowcase;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000040 /* Build configuration list for PBXNativeTarget "Bananas" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000062 /* Debug configuration for PBXNativeTarget "Bananas" */,
+				A10000000000000000000063 /* Release configuration for PBXNativeTarget "Bananas" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000041 /* Build configuration list for PBXNativeTarget "ClassicUIShowcase" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000064 /* Debug configuration for PBXNativeTarget "ClassicUIShowcase" */,
+				A10000000000000000000065 /* Release configuration for PBXNativeTarget "ClassicUIShowcase" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000042 /* Build configuration list for PBXProject "Bananas" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000060 /* Debug configuration for PBXProject "Bananas" */,
+				A10000000000000000000061 /* Release configuration for PBXProject "Bananas" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000043 /* Build configuration list for PBXNativeTarget "BeOSUIShowcase" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000066 /* Debug configuration for PBXNativeTarget "BeOSUIShowcase" */,
+				A10000000000000000000067 /* Release configuration for PBXNativeTarget "BeOSUIShowcase" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000050 /* XCLocalSwiftPackageReference "../../Packages/ClassicUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ClassicUI;
+		};
+		A10000000000000000000051 /* XCLocalSwiftPackageReference "../../Packages/ChatCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ChatCore;
+		};
+		A10000000000000000000052 /* XCLocalSwiftPackageReference "../../Packages/ChatMessaging" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ChatMessaging;
+		};
+		A10000000000000000000053 /* XCLocalSwiftPackageReference "../../Packages/ChatPersistence" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ChatPersistence;
+		};
+		A10000000000000000000054 /* XCLocalSwiftPackageReference "../../Packages/ChatXMPP" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ChatXMPP;
+		};
+		A10000000000000000000055 /* XCLocalSwiftPackageReference "../../Packages/BeOSUI" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BeOSUI;
+		};
+		A10000000000000000000056 /* XCLocalSwiftPackageReference "../../Packages/AppPlugins" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/AppPlugins;
+		};
+		A10000000000000000000057 /* XCLocalSwiftPackageReference "../../Packages/FolderMusicPlayer" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/FolderMusicPlayer;
+		};
+		A10000000000000000000058 /* XCLocalSwiftPackageReference "../../Packages/ProfilePages" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/ProfilePages;
+		};
+		A10000000000000000000059 /* XCLocalSwiftPackageReference "../../Packages/BananaTime" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaTime;
+		};
+		A1000000000000000000005A /* XCLocalSwiftPackageReference "../../Packages/BananaScope" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaScope;
+		};
+		A1000000000000000000005B /* XCLocalSwiftPackageReference "../../Packages/BananaBlaster" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaBlaster;
+		};
+		A1000000000000000000005C /* XCLocalSwiftPackageReference "../../Packages/BananaWars" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaWars;
+		};
+		A1000000000000000000005D /* XCLocalSwiftPackageReference "../../Packages/BananaJam" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaJam;
+		};
+		A1000000000000000000005E /* XCLocalSwiftPackageReference "../../Packages/BananaBoat" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaBoat;
+		};
+		A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaPeel;
+		};
+		A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaSky;
+		};
+		A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaDark;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000030 /* ClassicUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000050 /* XCLocalSwiftPackageReference "../../Packages/ClassicUI" */;
+			productName = ClassicUI;
+		};
+		A10000000000000000000031 /* ChatCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000051 /* XCLocalSwiftPackageReference "../../Packages/ChatCore" */;
+			productName = ChatCore;
+		};
+		A10000000000000000000032 /* ChatMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000052 /* XCLocalSwiftPackageReference "../../Packages/ChatMessaging" */;
+			productName = ChatMessaging;
+		};
+		A10000000000000000000033 /* ChatPersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000053 /* XCLocalSwiftPackageReference "../../Packages/ChatPersistence" */;
+			productName = ChatPersistence;
+		};
+		A10000000000000000000034 /* ChatXMPP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000054 /* XCLocalSwiftPackageReference "../../Packages/ChatXMPP" */;
+			productName = ChatXMPP;
+		};
+		A10000000000000000000035 /* ClassicUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000050 /* XCLocalSwiftPackageReference "../../Packages/ClassicUI" */;
+			productName = ClassicUI;
+		};
+		A10000000000000000000036 /* BeOSUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000055 /* XCLocalSwiftPackageReference "../../Packages/BeOSUI" */;
+			productName = BeOSUI;
+		};
+		A10000000000000000000037 /* AppPlugins */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000056 /* XCLocalSwiftPackageReference "../../Packages/AppPlugins" */;
+			productName = AppPlugins;
+		};
+		A10000000000000000000038 /* FolderMusicPlayer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000057 /* XCLocalSwiftPackageReference "../../Packages/FolderMusicPlayer" */;
+			productName = FolderMusicPlayer;
+		};
+		A10000000000000000000039 /* ProfilePages */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000058 /* XCLocalSwiftPackageReference "../../Packages/ProfilePages" */;
+			productName = ProfilePages;
+		};
+		A1000000000000000000003A /* BananaTime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000059 /* XCLocalSwiftPackageReference "../../Packages/BananaTime" */;
+			productName = BananaTime;
+		};
+		A1000000000000000000003B /* BananaScope */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005A /* XCLocalSwiftPackageReference "../../Packages/BananaScope" */;
+			productName = BananaScope;
+		};
+		A1000000000000000000003C /* BananaBlaster */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005B /* XCLocalSwiftPackageReference "../../Packages/BananaBlaster" */;
+			productName = BananaBlaster;
+		};
+		A1000000000000000000003D /* BananaWars */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005C /* XCLocalSwiftPackageReference "../../Packages/BananaWars" */;
+			productName = BananaWars;
+		};
+		A1000000000000000000003E /* BananaJam */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005D /* XCLocalSwiftPackageReference "../../Packages/BananaJam" */;
+			productName = BananaJam;
+		};
+		A1000000000000000000003F /* BananaBoat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005E /* XCLocalSwiftPackageReference "../../Packages/BananaBoat" */;
+			productName = BananaBoat;
+		};
+		A10000000000000000000091 /* BananaPeel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */;
+			productName = BananaPeel;
+		};
+		A10000000000000000000093 /* BananaSky */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */;
+			productName = BananaSky;
+		};
+		A100000000000000000000A1 /* BananaDark */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */;
+			productName = BananaDark;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

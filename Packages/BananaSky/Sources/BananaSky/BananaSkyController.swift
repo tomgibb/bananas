@@ -16,7 +16,11 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
     private var headline: NSTextField?
     private var details: NSTextField?
     private var daysStack: NSStackView?
+    private static let refreshInterval: TimeInterval = 60 * 60
+    private static let fetchedAtKey = "forecastFetchedAt"
+
     private var task: Task<Void, Never>?
+    private var refreshTimer: Timer?
     private var lastForecast: SkyForecast?
 
     public init(appearance: Appearance, defaults: PluginDefaults, client: SkyClient = SkyClient()) {
@@ -33,6 +37,13 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
 
     deinit {
         task?.cancel()
+        refreshTimer?.invalidate()
+    }
+
+    public override func viewDidAppear() {
+        super.viewDidAppear()
+        startHourlyRefresh()
+        refreshIfStale()
     }
 
     public override func loadView() {
@@ -174,34 +185,68 @@ public final class BananaSkyController: NSViewController, PluginContentControlli
     @objc private func forecastClicked() {
         let zip = zipField?.stringValue ?? ""
         defaults.set(zip, forKey: "zip")
-        forecastButton?.isEnabled = false
-        headline?.stringValue = "Looking up \(zip)…"
-        details?.stringValue = ""
-        clearDays()
+        beginFetch(zip: zip, quiet: false)
+    }
+
+    private func startHourlyRefresh() {
+        guard refreshTimer == nil else { return }
+        let timer = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in
+            self?.refreshCurrentZip()
+        }
+        timer.tolerance = 60
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
+
+    private func refreshIfStale() {
+        let fetched = defaults.string(forKey: Self.fetchedAtKey).flatMap(Double.init) ?? 0
+        guard Date().timeIntervalSince1970 - fetched >= Self.refreshInterval else { return }
+        refreshCurrentZip()
+    }
+
+    private func refreshCurrentZip() {
+        let zip = zipField?.stringValue ?? defaults.string(forKey: "zip") ?? ""
+        beginFetch(zip: zip, quiet: true)
+    }
+
+    private func beginFetch(zip: String, quiet: Bool) {
+        guard zip.filter(\.isNumber).count == 5 else {
+            if !quiet { showFailure(.invalidZip) }
+            return
+        }
+        if !quiet {
+            forecastButton?.isEnabled = false
+            headline?.stringValue = "Looking up \(zip)…"
+            details?.stringValue = ""
+            clearDays()
+        }
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 let forecast = try await client.forecast(zip: zip)
                 await MainActor.run {
-                    self.show(forecast)
+                    self.show(forecast, stamp: true)
                 }
             } catch let error as SkyServiceError {
                 await MainActor.run {
-                    self.showFailure(error)
+                    if !quiet { self.showFailure(error) }
                 }
             } catch {
                 await MainActor.run {
-                    self.showFailure(.badResponse)
+                    if !quiet { self.showFailure(.badResponse) }
                 }
             }
         }
     }
 
-    private func show(_ forecast: SkyForecast) {
+    private func show(_ forecast: SkyForecast, stamp: Bool = false) {
         lastForecast = forecast
         if let data = try? JSONEncoder().encode(forecast) {
             defaults.set(String(data: data, encoding: .utf8), forKey: "forecast")
+        }
+        if stamp {
+            defaults.set(String(Date().timeIntervalSince1970), forKey: Self.fetchedAtKey)
         }
         forecastButton?.isEnabled = true
         let now = forecast.now

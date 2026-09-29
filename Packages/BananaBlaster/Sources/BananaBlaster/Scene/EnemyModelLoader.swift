@@ -28,6 +28,11 @@ enum EnemyModelLoader {
         loadNamed("cannon")
     }
 
+    /// Tall disco-beacon cannon — pad outskirts, shoots disco balls down.
+    static func loadDiscoCannon() -> SCNNode? {
+        loadNamed("discoCannon")
+    }
+
     /// Warm the Meshy hulls used by Instant Action so the first frame isn't a hitch.
     static func preloadCommon() {
         _ = loadFruit(.apple)
@@ -35,6 +40,7 @@ enum EnemyModelLoader {
         _ = loadFruit(.grape)
         _ = loadBase()
         _ = loadCannon()
+        _ = loadDiscoCannon()
     }
 
     /// True once apple + orange + grape + base + cannon templates are parsed (or failed) this process.
@@ -44,6 +50,7 @@ enum EnemyModelLoader {
             && (templates["grape"] != nil || failed.contains("grape"))
             && (templates["base"] != nil || failed.contains("base"))
             && (templates["cannon"] != nil || failed.contains("cannon"))
+            && (templates["discoCannon"] != nil || failed.contains("discoCannon"))
     }
 
     private static func loadNamed(_ name: String) -> SCNNode? {
@@ -101,7 +108,10 @@ enum EnemyModelLoader {
             // Meshy grape lobber was 180° off after Y-up convert — yaw +90° aims barrel +Z.
             content.eulerAngles.y = .pi / 2
         case "cannon":
-            // Neon signal cannon: longest axis is X (barrel). +90° aims barrel along +Z (toward aim).
+            // Rosechrome barrel along longest axis — +90° aims muzzle +Z.
+            content.eulerAngles.y = .pi / 2
+        case "discoCannon":
+            // Disco beacon — same barrel-along-X convention as the rosechrome pad gun.
             content.eulerAngles.y = .pi / 2
         default:
             break
@@ -113,16 +123,31 @@ enum EnemyModelLoader {
                 mat.lightingModel = .physicallyBased
                 mat.fillMode = .fill
                 mat.isDoubleSided = true
-                if mat.diffuse.contents == nil {
-                    mat.metalness.contents = NSNumber(value: 0.2)
-                    mat.roughness.contents = NSNumber(value: 0.55)
-                } else {
-                    if mat.metalness.contents == nil {
-                        mat.metalness.contents = NSNumber(value: 0.18)
-                    }
-                    if mat.roughness.contents == nil {
-                        mat.roughness.contents = NSNumber(value: 0.55)
-                    }
+                // Keep slick PBR, but don't crank metalness — without an IBL env map,
+                // high metalness just goes black vs Meshy's bright studio preview.
+                let metal: Float
+                let rough: Float
+                switch name {
+                case "cannon", "discoCannon", "base":
+                    metal = 0.12
+                    rough = 0.42
+                default:
+                    metal = 0.08
+                    rough = 0.55
+                }
+                if mat.metalness.contents == nil {
+                    mat.metalness.contents = NSNumber(value: metal)
+                } else if let n = mat.metalness.contents as? NSNumber, n.floatValue > 0.35 {
+                    // Meshy often exports chrome-level metalness that dies in our lighting.
+                    mat.metalness.contents = NSNumber(value: min(n.floatValue, 0.28))
+                }
+                if mat.roughness.contents == nil {
+                    mat.roughness.contents = NSNumber(value: rough)
+                }
+                // Tiny baked lift so textured chrome still reads in dim horizon light.
+                if mat.emission.contents == nil, let diff = mat.diffuse.contents {
+                    mat.emission.contents = diff
+                    mat.emission.intensity = 0.12
                 }
             }
         }
@@ -140,6 +165,7 @@ enum EnemyModelLoader {
         switch name {
         case "base": targetLen = 16
         case "cannon": targetLen = 6.8
+        case "discoCannon": targetLen = 8.5
         default: targetLen = 2.2
         }
         if longest > 0.01 {
@@ -153,7 +179,7 @@ enum EnemyModelLoader {
         let root = SCNNode()
         switch name {
         case "base": root.name = "recycler"
-        case "cannon": root.name = "tower"
+        case "cannon", "discoCannon": root.name = "tower"
         default: root.name = "target"
         }
         root.addChildNode(visual)

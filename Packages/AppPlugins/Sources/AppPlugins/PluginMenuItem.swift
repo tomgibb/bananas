@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// A single entry under the host Bananas menu.
+/// A single entry under the host BananaApps menu.
 public struct PluginMenuItem {
     public let title: String
     public let keyEquivalent: String

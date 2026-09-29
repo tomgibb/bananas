@@ -42,15 +42,7 @@ enum BananaShotLoader {
             visual.enumerateHierarchy { node, _ in
                 guard let mats = node.geometry?.materials else { return }
                 for mat in mats {
-                    mat.lightingModel = .physicallyBased
-                    mat.fillMode = .fill
-                    mat.isDoubleSided = true
-                    if mat.metalness.contents == nil {
-                        mat.metalness.contents = NSNumber(value: 0.05)
-                    }
-                    if mat.roughness.contents == nil {
-                        mat.roughness.contents = NSNumber(value: 0.55)
-                    }
+                    applyBananaGlow(mat)
                 }
             }
             let (minB, maxB) = visual.boundingBox
@@ -83,13 +75,24 @@ enum BananaShotLoader {
         }
     }
 
-    private static func proceduralFallback(scale: Float) -> SCNNode {
-        let peel = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
-        let mat = SCNMaterial()
+    private static let peelYellow = NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.15, alpha: 1)
+    private static let peelGlow = NSColor(calibratedRed: 1.0, green: 0.92, blue: 0.35, alpha: 1)
+
+    private static func applyBananaGlow(_ mat: SCNMaterial) {
         mat.lightingModel = .physicallyBased
-        mat.diffuse.contents = peel
-        mat.roughness.contents = NSNumber(value: 0.55)
-        mat.metalness.contents = NSNumber(value: 0.02)
+        mat.fillMode = .fill
+        mat.isDoubleSided = true
+        mat.diffuse.contents = peelYellow
+        mat.metalness.contents = NSNumber(value: 0.05)
+        mat.roughness.contents = NSNumber(value: 0.42)
+        mat.emission.contents = peelGlow
+        mat.emission.intensity = 0.55
+        mat.multiply.contents = nil
+    }
+
+    private static func proceduralFallback(scale: Float) -> SCNNode {
+        let mat = SCNMaterial()
+        applyBananaGlow(mat)
         let root = SCNNode()
         root.name = "bananaBolt"
         let curve = SCNNode()

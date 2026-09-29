@@ -115,7 +115,7 @@ final class ControlStripController {
     private func reloadButtons() {
         let launches = launchesProvider()
         launchesByID = Dictionary(uniqueKeysWithValues: launches.map { ($0.id, $0) })
-        var titles: [String: String] = ["friends": "Friends"]
+        var titles: [String: String] = ["friends": "BananaChat"]
         for launch in launches {
             titles[launch.id] = launch.title
         }

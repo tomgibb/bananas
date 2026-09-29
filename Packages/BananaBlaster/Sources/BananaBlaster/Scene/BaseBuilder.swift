@@ -82,12 +82,12 @@ enum AssaultPad: Int, CaseIterable {
 
     var xz: SIMD2<Float> {
         switch self {
-        case .orangeGrove: SIMD2(-340, -80)
-        case .appleOrchard: SIMD2(340, -60)
-        case .grapeVineyard: SIMD2(-280, 280)
-        case .citrusMix: SIMD2(280, 300)
-        case .orchardBlend: SIMD2(-380, 120)
-        case .fruitSalad: SIMD2(0, 380)
+        case .orangeGrove: SIMD2(-930, -60)
+        case .appleOrchard: SIMD2(960, -30)
+        case .grapeVineyard: SIMD2(-630, 720)
+        case .citrusMix: SIMD2(690, 750)
+        case .orchardBlend: SIMD2(-840, 390)
+        case .fruitSalad: SIMD2(30, 960)
         }
     }
 
@@ -230,7 +230,7 @@ enum AssaultPad: Int, CaseIterable {
 
 /// BZ98 recyclers as funky Parliament motherships + gun towers.
 enum BaseBuilder {
-    static let homeXZ = SIMD2<Float>(0, -320)
+    static let homeXZ = SIMD2<Float>(0, -840)
     /// Legacy alias: hardest pad.
     static var enemyXZ: SIMD2<Float> { AssaultPad.fruitSalad.xz }
 
@@ -245,10 +245,96 @@ enum BaseBuilder {
         } else {
             resolved = faction == .friendly ? .banana : .orange
         }
+        let node: SCNNode
         if let imported = EnemyModelLoader.loadBase() {
-            return finishImportedMothership(imported, theme: resolved)
+            node = finishImportedMothership(imported, theme: resolved)
+        } else {
+            node = makeMothership(theme: resolved)
+            attachSniperOrbs(to: node, theme: resolved)
         }
-        return makeMothership(theme: resolved)
+        return node
+    }
+
+    /// Four small disco balls floating clearly above the recycler roof (sniper targets).
+    static func attachSniperOrbs(to root: SCNNode, theme: MothershipTheme) {
+        root.enumerateHierarchy { node, _ in
+            if node.name?.hasPrefix("sniperOrb") == true || node.name?.hasPrefix("themeAccent") == true {
+                node.removeFromParentNode()
+            }
+        }
+
+        let glows = theme.sphereGlows
+        guard !glows.isEmpty else { return }
+
+        // High above the hull — tight cluster of small disco balls.
+        let topY: Float = 10.2
+        let spread: Float = 1.35
+        let spots: [(Float, Float)] = [
+            (spread, 0),
+            (-spread, 0),
+            (0, spread),
+            (0, -spread),
+        ]
+        let ballR: CGFloat = 0.42
+
+        for (i, xz) in spots.enumerated() {
+            let soft = glows[i % glows.count].blended(withFraction: 0.35, of: .white) ?? glows[i % glows.count]
+            let pod = SCNNode()
+            pod.name = "sniperOrb\(i)"
+            pod.position = SCNVector3(xz.0, topY, xz.1)
+
+            // Short stem down to the roof.
+            let stem = SCNCylinder(radius: 0.05, height: 1.5)
+            let stemMat = SCNMaterial()
+            stemMat.lightingModel = .physicallyBased
+            stemMat.diffuse.contents = NSColor(calibratedWhite: 0.15, alpha: 1)
+            stemMat.metalness.contents = NSNumber(value: 0.8)
+            stemMat.roughness.contents = NSNumber(value: 0.3)
+            stem.materials = [stemMat]
+            let stemNode = SCNNode(geometry: stem)
+            stemNode.position = SCNVector3(0, -0.75, 0)
+            pod.addChildNode(stemNode)
+
+            // Faceted disco shell — bright + constant so it never washes out.
+            let shell = SCNSphere(radius: ballR)
+            shell.segmentCount = 8
+            let chrome = SCNMaterial()
+            chrome.lightingModel = .constant
+            chrome.diffuse.contents = soft
+            chrome.emission.contents = soft
+            chrome.emission.intensity = 1.8
+            shell.materials = [chrome]
+            pod.addChildNode(SCNNode(geometry: shell))
+
+            let halo = SCNSphere(radius: ballR * 1.35)
+            halo.segmentCount = 8
+            let haloMat = SCNMaterial()
+            haloMat.lightingModel = .constant
+            haloMat.diffuse.contents = soft.withAlphaComponent(0.25)
+            haloMat.emission.contents = soft
+            haloMat.emission.intensity = 0.6
+            haloMat.transparency = 0.65
+            haloMat.writesToDepthBuffer = false
+            halo.materials = [haloMat]
+            pod.addChildNode(SCNNode(geometry: halo))
+
+            root.addChildNode(pod)
+
+            let spin = SCNAction.repeatForever(.rotateBy(x: 0, y: 2.2, z: 0, duration: 1.4))
+            pod.runAction(spin)
+        }
+    }
+
+    /// Marks an orb destroyed. Caller removes it after the explosion FX.
+    static func destroySniperOrb(_ orb: SCNNode) {
+        guard orb.name?.hasPrefix("sniperOrb") == true else { return }
+        guard orb.name?.hasSuffix("Spent") != true else { return }
+        orb.removeAllActions()
+        orb.name = "sniperOrbSpent"
+    }
+
+    static func liveSniperOrbs(on root: SCNNode) -> [SCNNode] {
+        (0..<4).compactMap { root.childNode(withName: "sniperOrb\($0)", recursively: true) }
     }
 
     /// Theme the Meshy disco starship, attach turret/accents, idle bob.
@@ -257,7 +343,7 @@ enum BaseBuilder {
         // Loader already fits to ~12 units; nudge up so pads read as bases.
         root.scale = SCNVector3(1.35, 1.35, 1.35)
         ensureRecyclerTurret(on: root, theme: theme)
-        attachThemeAccents(to: root, theme: theme)
+        attachSniperOrbs(to: root, theme: theme)
 
         // Bob the visual mesh (not the root, so world XZ stays put for AI).
         if let visual = root.childNode(withName: "importedVisual", recursively: false)
@@ -312,62 +398,30 @@ enum BaseBuilder {
         root.addChildNode(turret)
     }
 
-    private static func attachThemeAccents(to root: SCNNode, theme: MothershipTheme) {
-        // Clear prior accents if re-theming a reused node.
-        root.childNodes.filter { $0.name?.hasPrefix("themeAccent") == true }.forEach {
-            $0.removeFromParentNode()
-        }
-
-        let (minB, maxB) = root.boundingBox
-        let midY = Float((minB.y + maxB.y) * 0.45)
-        let radius = Float(max(maxB.x - minB.x, maxB.z - minB.z)) * 0.42
-        let glows = theme.sphereGlows
-
-        for i in 0..<4 {
-            let ang = Float(i) / 4 * (.pi * 2) + .pi / 4
-            let ball = SCNSphere(radius: 0.55)
-            ball.segmentCount = 16
-            let soft = glows[i % glows.count].blended(withFraction: 0.45, of: .white) ?? glows[i % glows.count]
-            ball.materials = [glowMat(soft, intensity: 0.4)]
-            let n = SCNNode(geometry: ball)
-            n.name = "themeAccent\(i)"
-            n.position = SCNVector3(sin(ang) * radius, midY, cos(ang) * radius)
-            n.opacity = 0.85
-            root.addChildNode(n)
-
-            let pulse = SCNAction.repeatForever(.sequence([
-                .group([
-                    .scale(to: 1.18, duration: 0.85),
-                    .fadeOpacity(to: 0.55, duration: 0.85),
-                ]),
-                .group([
-                    .scale(to: 0.92, duration: 0.85),
-                    .fadeOpacity(to: 0.85, duration: 0.85),
-                ]),
-            ]))
-            n.runAction(pulse)
-        }
-
-        // Soft under-glow disc in primary fruit color.
-        let under = SCNCylinder(radius: CGFloat(radius * 0.7), height: 0.06)
-        let underGlow = theme.primaryGlow.blended(withFraction: 0.5, of: .white) ?? theme.primaryGlow
-        under.materials = [glowMat(underGlow.withAlphaComponent(0.4), intensity: 0.3)]
-        let underNode = SCNNode(geometry: under)
-        underNode.name = "themeAccentUnder"
-        underNode.position = SCNVector3(0, Float(minB.y) + 0.15, 0)
-        underNode.opacity = 0.55
-        root.addChildNode(underNode)
-    }
-
     static func makeGunTower(faction: UnitFaction, theme: MothershipTheme = .orange) -> SCNNode {
         if let imported = EnemyModelLoader.loadCannon() {
-            return finishImportedTower(imported, theme: theme)
+            return finishImportedTower(imported, theme: theme, rootScale: 3.1)
         }
         return makeProceduralGunTower(theme: theme)
     }
 
+    /// Tall disco-beacon turret — large grounded Meshy beacon, no stalk.
+    static func makeDiscoBeaconTower(theme: MothershipTheme = .orange) -> SCNNode {
+        if let imported = EnemyModelLoader.loadDiscoCannon() {
+            return finishImportedTower(imported, theme: theme, rootScale: 3.0)
+        }
+        // Fallback: oversized procedural tower, still grounded (no pole).
+        let tower = makeProceduralGunTower(theme: theme)
+        tower.scale = SCNVector3(3, 3, 3)
+        return tower
+    }
+
     /// Meshy neon signal cannon on a yaw pivot (`towerHead`) + muzzle marker (`towerGun`).
-    private static func finishImportedTower(_ imported: SCNNode, theme: MothershipTheme) -> SCNNode {
+    private static func finishImportedTower(
+        _ imported: SCNNode,
+        theme: MothershipTheme,
+        rootScale: Float
+    ) -> SCNNode {
         let root = SCNNode()
         root.name = "tower"
 
@@ -396,7 +450,7 @@ enum BaseBuilder {
         lampNode.opacity = 0.75
         head.addChildNode(lampNode)
 
-        root.scale = SCNVector3(1.55, 1.55, 1.55)
+        root.scale = SCNVector3(rootScale, rootScale, rootScale)
         return root
     }
 
@@ -648,7 +702,12 @@ enum BaseBuilder {
 
 /// Tunable Instant Action numbers in one place.
 enum MissionConfig {
-    static let worldSize: Float = 900
+    static let worldSize: Float = 2400
+    /// Camera far plane — covers a corner-to-corner look across `worldSize`.
+    static let viewDistance: Float = 3800
+    /// Banana tank cruise, and the double-tap W sprint.
+    static let tankSpeed: Float = 16
+    static let tankSprintSpeed: Float = 28
     static let maxLives: Int = 3
     static let enemyRecyclerHP: Float = 280
     static let friendlyRecyclerHP: Float = 420
@@ -660,6 +719,10 @@ enum MissionConfig {
     static let discoBallDamage: Float = 11
     static let discoBallSpeed: Float = 58
     static let discoBallHitRadius: Float = 0.55
+    /// Rosechrome pad turrets — neon pink globs.
+    static let pinkGlobDamage: Float = 13
+    static let pinkGlobSpeed: Float = 50
+    static let pinkGlobHitRadius: Float = 0.72
     /// Grape lobber — slow arcing grape, packs a punch.
     static let grapeLobDamage: Float = 26
     static let grapeLobSpeed: Float = 18
@@ -673,13 +736,17 @@ enum MissionConfig {
     /// Airstrike keeps full punch vs recyclers.
     static let recyclerAirstrikeDamageScale: Float = 1.0
     /// How far from a pad the player trips the whole garrison.
-    static let defenseRadius: Float = 155
+    static let defenseRadius: Float = 200
     /// Once alerted, how far units may chase from their recycler.
-    static let chaseLeash: Float = 175
+    static let chaseLeash: Float = 230
     static let fireMin: Float = 18
-    static let fireMax: Float = 115
-    static let towerFireMax: Float = 130
-    static let recyclerFireMax: Float = 140
+    static let fireMax: Float = 130
+    static let towerFireMax: Float = 175
+    static let recyclerFireMax: Float = 155
+    /// How far gun towers sit from the mothership (pad outskirts).
+    static let towerRingRadius: Float = 42
+    /// Disco-beacon towers sit a bit farther out on a second ring.
+    static let discoTowerRingRadius: Float = 58
     /// Heat drain while a tower is locked out after overheating.
     static let towerHeatCoolRate: Float = 0.42
     /// Idle heat bleed when a tower is not firing.
@@ -717,6 +784,26 @@ enum MissionConfig {
     static let jetBoostImpulse: Float = 14
     static let jetBoostCost: Float = 0.22
     static let enterRange: Float = 12
+    /// Distance to reboard the parked banana tank on foot.
+    static let boardRange: Float = 8
+    /// Walk speed for the spaceman (units/sec).
+    static let footSpeed: Float = 7.5
+    /// Stand at the cave door to enter (Zelda-style).
+    static let caveEnterRadius: Float = 6.5
+    /// Caves appear on radar when nearby — mid-range, not map-wide.
+    static let caveRadarRange: Float = 210
+    /// Sniper zoom FOV, fire rate, and laser magazine.
+    static let sniperFOV: Float = 22
+    static let sniperCool: Float = 0.85
+    static let sniperAmmoMax: Int = 20
+    /// Max distance for green reticle / effective laser reach.
+    static let sniperMaxRange: Float = 320
+    /// Max ray miss to count as an orb hit — must be on the ball itself, not the hull.
+    static let sniperOrbHitRadius: Float = 0.7
+    /// Scoped look sensitivity (fraction of normal on-foot mouse).
+    static let sniperLookScale: Float = 0.42
+    /// Damage fraction of max HP dealt for each sniper orb destroyed.
+    static let sniperOrbDamageFrac: Float = 1.0 / 12.0
     static let airstrikeHold: Float = 4
     static let airstrikeCooldown: Float = 60
     static let airstrikeInboundDelay: Float = 5

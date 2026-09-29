@@ -3,7 +3,7 @@
 Banana is a native AppKit messenger. The complete V1 backend is Prosody.
 
 ```
-ClassicUI → Whatevski presentation → ChatCore
+ClassicUI → Bananas presentation → ChatCore
                                       ↙        ↘
                          ChatPersistence    ChatMessaging
                                                    ↓
@@ -11,7 +11,7 @@ ClassicUI → Whatevski presentation → ChatCore
                                                    ↓
                                                Prosody
 
-AppPlugins ← Whatevski host → FolderMusicPlayer, ProfilePages, BananaTime, BananaSplit, BananaBlaster, BananaWars, BananaJam (and other plugins)
+AppPlugins ← Bananas host → FolderMusicPlayer, ProfilePages, BananaTime, BananaScope, BananaBlaster, BananaWars, BananaJam (and other plugins)
 ```
 
 - ClassicUI knows nothing about buddies, messages, or XMPP.

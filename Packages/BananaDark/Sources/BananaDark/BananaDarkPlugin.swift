@@ -4,7 +4,7 @@ import ChatCore
 import ClassicUI
 import Foundation
 
-/// Banana Dark — After Dark-style CSS screensavers with banana placeholders.
+/// BananaDark — After Dark-style CSS screensavers with banana placeholders.
 public final class BananaDarkPlugin: AppPlugin {
     public static let pluginID = "bananadark"
     private static let autosaveName = "BananaDark"
@@ -12,7 +12,7 @@ public final class BananaDarkPlugin: AppPlugin {
 
     public let metadata = PluginMetadata(
         id: pluginID,
-        name: "Banana Dark",
+        name: "BananaDark",
         version: "1.0",
         summary: "Bryan Braun’s after-dark-css gallery in WKWebView (After Dark © Berkeley Systems)."
     )
@@ -47,7 +47,7 @@ public final class BananaDarkPlugin: AppPlugin {
     public func menuItems(host: any PluginHost) -> [PluginMenuItem] {
         [
             PluginMenuItem(
-                title: "Banana Dark",
+                title: "BananaDark",
                 keyEquivalent: "d",
                 keyEquivalentModifierMask: [.command, .shift]
             ) { [weak self] in

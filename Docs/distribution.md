@@ -8,4 +8,4 @@ Direct to friends. Not Mac App Store for V1.
 4. DMG via `hdiutil`
 5. Sparkle 2 after the first friend group
 
-Placeholder bundle ID: `com.example.whatevski`.
+Bundle ID: `com.redhooktech.bananas`.

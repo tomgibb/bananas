@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SceneKit
 import simd
 
@@ -37,9 +38,9 @@ struct TankDamageFX {
         let next: Int
         if health <= 0 {
             next = 4
-        } else if health < 25 {
+        } else if health <= 20 {
             next = 3
-        } else if health < 45 {
+        } else if health <= 35 {
             next = 2
         } else if health < 75 {
             next = 1
@@ -118,7 +119,10 @@ struct TankDamageFX {
     }
 
     private mutating func clearFX(from tank: SCNNode) {
-        smokeNode?.removeFromParentNode()
+        if let smoke = smokeNode {
+            smoke.removeAllParticleSystems()
+            smoke.removeFromParentNode()
+        }
         smokeNode = nil
         for n in flapNodes { n.removeFromParentNode() }
         flapNodes.removeAll()
@@ -173,29 +177,95 @@ struct TankDamageFX {
     }
 
     private mutating func addSmoke(to tank: SCNNode, heavy: Bool) {
-        let ball = SCNSphere(radius: heavy ? 0.55 : 0.35)
-        let mat = SCNMaterial()
-        mat.lightingModel = .constant
-        mat.diffuse.contents = NSColor(calibratedWhite: 0.35, alpha: 0.35)
-        mat.transparency = 0.65
-        mat.writesToDepthBuffer = false
-        ball.materials = [mat]
-        let n = SCNNode(geometry: ball)
-        n.name = "damageSmoke"
-        n.position = SCNVector3(0.2, 1.6, -0.4)
-        tank.addChildNode(n)
-        smokeNode = n
-        n.runAction(.repeatForever(.sequence([
-            .group([
-                .moveBy(x: 0, y: 0.35, z: 0, duration: 0.9),
-                .fadeOpacity(to: 0.15, duration: 0.9),
-            ]),
-            .group([
-                .moveBy(x: 0, y: -0.35, z: 0, duration: 0.05),
-                .fadeOpacity(to: 0.55, duration: 0.05),
-            ]),
-        ])))
+        let anchor = SCNNode()
+        anchor.name = "damageSmoke"
+        anchor.position = SCNVector3(0.2, 2.0, -0.5)
+        tank.addChildNode(anchor)
+        smokeNode = anchor
+
+        let particle = SCNParticleSystem()
+        particle.particleImage = Self.softSmokeSprite()
+        particle.birthRate = heavy ? 22 : 12
+        particle.particleLifeSpan = heavy ? 2.2 : 1.8
+        particle.particleLifeSpanVariation = 0.55
+        particle.warmupDuration = 0.8
+        particle.emitterShape = SCNSphere(radius: 0.18)
+        particle.birthLocation = .volume
+        particle.spreadingAngle = 18
+        particle.emittingDirection = SCNVector3(0.08, 1, 0.04)
+        particle.particleVelocity = heavy ? 0.55 : 0.4
+        particle.particleVelocityVariation = 0.12
+        particle.acceleration = SCNVector3(0.02, 0.28, 0.01)
+        particle.particleAngularVelocity = 12
+        particle.particleAngularVelocityVariation = 18
+        particle.particleSize = heavy ? 0.85 : 0.65
+        particle.particleSizeVariation = 0.25
+        particle.blendMode = .alpha
+        particle.isLocal = true
+        particle.loops = true
+        particle.orientationMode = .billboardScreenAligned
+        particle.sortingMode = .distance
+        particle.isLightingEnabled = false
+        particle.particleColor = NSColor(calibratedWhite: 0.72, alpha: heavy ? 0.28 : 0.2)
+        particle.particleColorVariation = SCNVector4(0.04, 0.04, 0.04, 0.06)
+        particle.propertyControllers = [
+            SCNParticleSystem.ParticleProperty.size: SCNParticlePropertyController(animation: {
+                let a = CAKeyframeAnimation(keyPath: "size")
+                a.values = [0.35, heavy ? 1.15 : 0.9, heavy ? 1.6 : 1.25]
+                a.keyTimes = [0, 0.4, 1]
+                a.timingFunctions = [
+                    CAMediaTimingFunction(name: .easeOut),
+                    CAMediaTimingFunction(name: .easeIn),
+                ]
+                return a
+            }()),
+            SCNParticleSystem.ParticleProperty.opacity: SCNParticlePropertyController(animation: {
+                let a = CAKeyframeAnimation(keyPath: "opacity")
+                a.values = [0.0, heavy ? 0.38 : 0.28, heavy ? 0.22 : 0.16, 0.0]
+                a.keyTimes = [0, 0.18, 0.55, 1]
+                a.timingFunctions = [
+                    CAMediaTimingFunction(name: .easeOut),
+                    CAMediaTimingFunction(name: .linear),
+                    CAMediaTimingFunction(name: .easeIn),
+                ]
+                return a
+            }()),
+        ]
+        anchor.addParticleSystem(particle)
     }
+
+    /// Soft radial gradient so puffs blend instead of looking like hard squares.
+    private static let softSmokeImage: NSImage = {
+        let size = NSSize(width: 64, height: 64)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.clear(CGRect(origin: .zero, size: size))
+            let colors = [
+                NSColor(calibratedWhite: 1, alpha: 0.55).cgColor,
+                NSColor(calibratedWhite: 1, alpha: 0.18).cgColor,
+                NSColor(calibratedWhite: 1, alpha: 0).cgColor,
+            ] as CFArray
+            let locations: [CGFloat] = [0, 0.45, 1]
+            if let space = CGColorSpace(name: CGColorSpace.sRGB),
+               let gradient = CGGradient(colorsSpace: space, colors: colors, locations: locations)
+            {
+                let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                ctx.drawRadialGradient(
+                    gradient,
+                    startCenter: c,
+                    startRadius: 0,
+                    endCenter: c,
+                    endRadius: size.width * 0.48,
+                    options: []
+                )
+            }
+        }
+        image.unlockFocus()
+        return image
+    }()
+
+    private static func softSmokeSprite() -> NSImage { softSmokeImage }
 
     private mutating func addFlaps(to tank: SCNNode) {
         let peel = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)

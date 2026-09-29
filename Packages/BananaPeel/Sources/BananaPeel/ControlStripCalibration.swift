@@ -125,6 +125,7 @@ final class ControlStripCalibration {
         var lines = [
             "BANANAPEEL CALIBRATION  [`] or [Esc] close   [Tab] cycle   [C] centers",
             "Drag a tile to move · yellow corner resizes · arrows nudge · ⌥arrows resize · [P] copy",
+            "[+][−] or pinch zoom · [0] fit · scroll or drag the background to pan",
             "Plate \(Int(designSize.width))×\(Int(designSize.height))px",
         ]
         if let selectedID, let spot = working[selectedID] {

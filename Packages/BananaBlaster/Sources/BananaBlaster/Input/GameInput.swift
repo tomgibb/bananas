@@ -20,6 +20,12 @@ struct GameInputState {
     var airstrikeHeld = false
     var zombiePressed = false
     var startPressed = false
+    /// T — toggle on-foot sniper targeting.
+    var sniperTogglePressed = false
+    /// E — take cave loot / search rubble.
+    var takePressed = false
+    /// L — leave cave without taking.
+    var leavePressed = false
     var mouseDelta = SIMD2<Float>.zero
     var paused = false
     var mouseCaptured = false
@@ -124,7 +130,7 @@ final class GameInput {
 
         let space = held(UInt16(kVK_Space))
         let click = mouseFire && state.mouseCaptured
-        let grenade = held(UInt16(kVK_ANSI_G)) && !state.paused
+        let grenade = held(UInt16(kVK_ANSI_F)) && !state.paused
         state.grenadeHeld = grenade
         state.grenadeReleased = grenadeWasHeld && !grenade
         grenadeWasHeld = grenade
@@ -137,9 +143,12 @@ final class GameInput {
 
         state.toggleCamera = edgeKeys.contains(UInt16(kVK_ANSI_C))
         state.recover = edgeKeys.contains(UInt16(kVK_ANSI_R))
-        state.enterVehicle = edgeKeys.contains(UInt16(kVK_ANSI_F))
+        state.enterVehicle = edgeKeys.contains(UInt16(kVK_ANSI_E)) && !state.paused
         state.airstrikeHeld = held(UInt16(kVK_ANSI_X)) && !state.paused
         state.zombiePressed = edgeKeys.contains(UInt16(kVK_ANSI_Z)) && !state.paused
+        state.sniperTogglePressed = edgeKeys.contains(UInt16(kVK_ANSI_T)) && !state.paused
+        state.takePressed = edgeKeys.contains(UInt16(kVK_ANSI_E)) && !state.paused
+        state.leavePressed = edgeKeys.contains(UInt16(kVK_ANSI_L)) && !state.paused
         state.startPressed =
             edgeKeys.contains(UInt16(kVK_Space))
             || edgeKeys.contains(UInt16(kVK_Return))
@@ -171,6 +180,9 @@ final class GameInput {
         state.grenadeReleased = false
         state.airstrikeHeld = false
         state.zombiePressed = false
+        state.sniperTogglePressed = false
+        state.takePressed = false
+        state.leavePressed = false
         state.startPressed = false
         state.mouseDelta = .zero
         lock.unlock()

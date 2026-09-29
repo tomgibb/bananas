@@ -2,7 +2,7 @@
 <Workspace
    version = "1.0">
    <FileRef
-      location = "group:App/Whatevski/Whatevski.xcodeproj">
+      location = "group:App/Bananas/Bananas.xcodeproj">
    </FileRef>
    <FileRef
       location = "group:Packages/ClassicUI">
@@ -32,7 +32,7 @@
       location = "group:Packages/BananaTime">
    </FileRef>
    <FileRef
-      location = "group:Packages/BananaSplit">
+      location = "group:Packages/BananaScope">
    </FileRef>
    <FileRef
       location = "group:Packages/BananaBlaster">

@@ -1,6 +1,7 @@
 import AppKit
 
 /// Full-screen calibrator: plate scaled to fit, hotspots in design (PNG pixel) space.
+/// `[+]` / `[−]`, pinch, and option-scroll zoom past the fit size; scroll or a background drag pans.
 final class ControlStripCalibratorView: NSView {
     let calibration: ControlStripCalibration
     var onClose: (() -> Void)?
@@ -9,9 +10,17 @@ final class ControlStripCalibratorView: NSView {
     private var drag: Drag?
     private let handleSize: CGFloat = 14
 
+    /// Multiplier on the fit-to-window plate size. 1 shows the whole strip.
+    private var userScale: CGFloat = 1
+    /// View-point offset from the centered plate.
+    private var pan = CGPoint.zero
+    private let minUserScale: CGFloat = 0.35
+    private let maxUserScale: CGFloat = 8
+
     private enum Drag {
         case move(ControlStripHotspotID, CGPoint)
         case resize(ControlStripHotspotID, CGPoint)
+        case pan(CGPoint)
     }
 
     init(plate: NSImage, designSize: CGSize) {
@@ -36,14 +45,25 @@ final class ControlStripCalibratorView: NSView {
         window?.makeFirstResponder(self)
     }
 
-    /// Plate drawn into this rect (aspect-fit, centered).
+    /// Largest scale that keeps the whole plate inside the window.
+    private func fitScale() -> CGFloat {
+        let design = calibration.designSize
+        guard design.width > 0, design.height > 0 else { return 1 }
+        let margin: CGFloat = 32
+        let availW = max(1, bounds.width - margin * 2)
+        let availH = max(1, bounds.height - margin * 2)
+        return min(availW / design.width, availH / design.height)
+    }
+
+    /// Plate drawn into this rect. `userScale` 1 fits the window; larger values zoom in.
     private var plateRect: CGRect {
         let design = calibration.designSize
         guard design.width > 0, design.height > 0 else { return .zero }
-        let size = ControlStripArt.displaySize(forPixelSize: design)
+        let scale = fitScale() * userScale
+        let size = CGSize(width: design.width * scale, height: design.height * scale)
         return CGRect(
-            x: (bounds.width - size.width) / 2,
-            y: (bounds.height - size.height) / 2,
+            x: (bounds.width - size.width) / 2 + pan.x,
+            y: (bounds.height - size.height) / 2 + pan.y,
             width: size.width,
             height: size.height
         )
@@ -127,7 +147,7 @@ final class ControlStripCalibratorView: NSView {
                 string: id.displayName,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                    .foregroundColor: selected ? NSColor.black : NSColor.white,
+                    .foregroundColor: NSColor.black,
                     .backgroundColor: color.withAlphaComponent(0.9),
                 ]
             )
@@ -144,7 +164,13 @@ final class ControlStripCalibratorView: NSView {
     }
 
     private func drawCalibrationHUD() {
-        let text = calibration.readoutLines().joined(separator: "\n")
+        let percent = Int((userScale * 100).rounded())
+        let shown = plateRect
+        var lines = calibration.readoutLines()
+        lines.append(
+            "Zoom \(percent)% of fit  ·  shown \(Int(shown.width.rounded()))×\(Int(shown.height.rounded())) pt"
+        )
+        let text = lines.joined(separator: "\n")
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
             .foregroundColor: NSColor.white,
@@ -162,7 +188,7 @@ final class ControlStripCalibratorView: NSView {
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         guard let id = hotspot(atViewPoint: point) else {
-            drag = nil
+            drag = .pan(point)
             needsDisplay = true
             return
         }
@@ -179,18 +205,50 @@ final class ControlStripCalibratorView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let drag else { return }
-        let design = designPoint(fromView: convert(event.locationInWindow, from: nil))
+        let viewPoint = convert(event.locationInWindow, from: nil)
         switch drag {
+        case .pan(let last):
+            pan.x += viewPoint.x - last.x
+            pan.y += viewPoint.y - last.y
+            clampPan()
+            self.drag = .pan(viewPoint)
         case .move(let id, let last):
+            let design = designPoint(fromView: viewPoint)
             calibration.selectedID = id
             calibration.nudge(dx: design.x - last.x, dy: design.y - last.y)
             self.drag = .move(id, design)
         case .resize(let id, let last):
+            let design = designPoint(fromView: viewPoint)
             calibration.selectedID = id
             calibration.resize(dWidth: design.x - last.x, dHeight: design.y - last.y)
             self.drag = .resize(id, design)
         }
         needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let anchor = convert(event.locationInWindow, from: nil)
+        if event.modifierFlags.contains(.option) {
+            let delta = event.scrollingDeltaY
+            guard delta != 0 else { return }
+            let factor: CGFloat = event.hasPreciseScrollingDeltas
+                ? CGFloat(exp(Double(delta) * 0.01))
+                : (delta > 0 ? 1.15 : 1 / 1.15)
+            zoom(by: factor, anchor: anchor)
+            return
+        }
+        let dx = event.hasPreciseScrollingDeltas ? event.scrollingDeltaX : event.scrollingDeltaX * 8
+        let dy = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 8
+        pan.x += dx
+        pan.y += dy
+        clampPan()
+        needsDisplay = true
+    }
+
+    override func magnify(with event: NSEvent) {
+        let factor = 1 + event.magnification
+        guard factor > 0 else { return }
+        zoom(by: factor, anchor: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -259,6 +317,13 @@ final class ControlStripCalibratorView: NSView {
             switch chars.lowercased() {
             case "c":
                 calibration.showCenters.toggle()
+            case "=", "+":
+                zoom(by: 1.25, anchor: CGPoint(x: bounds.midX, y: bounds.midY))
+            case "-", "_":
+                zoom(by: 0.8, anchor: CGPoint(x: bounds.midX, y: bounds.midY))
+            case "0":
+                userScale = 1
+                pan = .zero
             case "p":
                 copySwiftDumpToPasteboard()
             case "r":
@@ -273,6 +338,41 @@ final class ControlStripCalibratorView: NSView {
         }
         needsDisplay = true
         return true
+    }
+
+    /// Keep the design point under `anchor` fixed while changing `userScale`.
+    private func zoom(by factor: CGFloat, anchor: CGPoint) {
+        guard factor > 0, factor.isFinite else { return }
+        let before = designPoint(fromView: anchor)
+        let next = min(maxUserScale, max(minUserScale, userScale * factor))
+        guard abs(next - userScale) > 0.0001 else { return }
+        userScale = next
+        let design = calibration.designSize
+        let scale = fitScale() * userScale
+        let centeredX = (bounds.width - design.width * scale) / 2
+        let centeredY = (bounds.height - design.height * scale) / 2
+        pan.x = anchor.x - before.x * scale - centeredX
+        pan.y = anchor.y - before.y * scale - centeredY
+        clampPan()
+        needsDisplay = true
+    }
+
+    /// Leave a sliver of the plate on screen so a zoom can't lose it.
+    private func clampPan() {
+        let design = calibration.designSize
+        guard design.width > 0, design.height > 0, bounds.width > 0, bounds.height > 0 else { return }
+        let scale = fitScale() * userScale
+        let w = design.width * scale
+        let h = design.height * scale
+        let margin: CGFloat = 48
+        let centeredX = (bounds.width - w) / 2
+        let centeredY = (bounds.height - h) / 2
+        let minPanX = margin - w - centeredX
+        let maxPanX = bounds.width - margin - centeredX
+        let minPanY = margin - h - centeredY
+        let maxPanY = bounds.height - margin - centeredY
+        pan.x = minPanX <= maxPanX ? min(max(pan.x, minPanX), maxPanX) : 0
+        pan.y = minPanY <= maxPanY ? min(max(pan.y, minPanY), maxPanY) : 0
     }
 
     private func copySwiftDumpToPasteboard() {
