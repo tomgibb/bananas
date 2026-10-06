@@ -61,15 +61,9 @@ struct TankDamageFX {
     }
 
     mutating func flashHit(visual: SCNNode?) {
-        // Orange emission on yellow PBR reads as gold. Bruise the paint instead.
-        flashTimer = 0.09
-        visual?.enumerateHierarchy { node, _ in
-            guard let mats = node.geometry?.materials else { return }
-            for mat in mats {
-                mat.emission.contents = nil
-                mat.multiply.contents = NSColor(calibratedRed: 0.38, green: 0.12, blue: 0.08, alpha: 1)
-            }
-        }
+        // Hit flash used to bruise the peel; keep hull color stable on damage.
+        flashTimer = 0
+        _ = visual
     }
 
     mutating func applyWreck(tank: SCNNode, visual: SCNNode?) {
@@ -90,8 +84,8 @@ struct TankDamageFX {
     }
 
     private func reapplyStageLook(_ visual: SCNNode?) {
-        guard stage >= 1 else { return }
-        darkenMaterials(visual, amount: stage >= 3 ? 0.45 : 0.28)
+        // Hull color stays put across damage stages.
+        _ = visual
     }
 
     private mutating func applyStage(_ stage: Int, tank: SCNNode, visual: SCNNode?) {
@@ -102,8 +96,7 @@ struct TankDamageFX {
 
         guard stage >= 1 else { return }
 
-        // Scorch / darken materials.
-        darkenMaterials(visual, amount: stage >= 3 ? 0.45 : 0.28)
+        // Scorch / smoke / flaps only — do not recolor the banana hull.
         addScorch(to: tank)
 
         if stage >= 2 {

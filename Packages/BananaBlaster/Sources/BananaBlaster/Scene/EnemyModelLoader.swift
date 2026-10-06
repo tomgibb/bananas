@@ -33,14 +33,35 @@ enum EnemyModelLoader {
         loadNamed("discoCannon")
     }
 
+    /// Concrete Sentinel — mobile brutalist gun towers.
+    static func loadConcreteSentinel() -> SCNNode? {
+        loadNamed("concreteSentinel")
+    }
+
+    /// Sky Sentinel Tower — stationary mothership hull.
+    static func loadSkySentinel() -> SCNNode? {
+        loadNamed("skySentinel")
+    }
+
+    /// Banana Palace — friendly home fortress.
+    static func loadBananaPalace() -> SCNNode? {
+        loadNamed("bananaPalace")
+    }
+
     /// Warm the Meshy hulls used by Instant Action so the first frame isn't a hitch.
     static func preloadCommon() {
         _ = loadFruit(.apple)
         _ = loadFruit(.orange)
         _ = loadFruit(.grape)
+        _ = loadFruit(.strawberry)
+        _ = loadFruit(.raspberry)
+        _ = loadFruit(.lemon)
         _ = loadBase()
+        _ = loadBananaPalace()
         _ = loadCannon()
         _ = loadDiscoCannon()
+        _ = loadConcreteSentinel()
+        _ = loadSkySentinel()
     }
 
     /// True once apple + orange + grape + base + cannon templates are parsed (or failed) this process.
@@ -62,10 +83,16 @@ enum EnemyModelLoader {
         let usdz =
             Bundle.module.url(forResource: name, withExtension: "usdz", subdirectory: "EnemyModels")
             ?? Bundle.module.url(forResource: name, withExtension: "usdz")
+        let glb =
+            Bundle.module.url(forResource: name, withExtension: "glb", subdirectory: "EnemyModels")
+            ?? Bundle.module.url(forResource: name, withExtension: "glb")
         let obj =
             Bundle.module.url(forResource: name, withExtension: "obj", subdirectory: "EnemyModels")
             ?? Bundle.module.url(forResource: name, withExtension: "obj")
-        guard let url = usdz ?? obj else {
+        let fbx =
+            Bundle.module.url(forResource: name, withExtension: "fbx", subdirectory: "EnemyModels")
+            ?? Bundle.module.url(forResource: name, withExtension: "fbx")
+        guard let url = usdz ?? glb ?? obj ?? fbx else {
             failed.insert(name)
             return nil
         }
@@ -107,11 +134,20 @@ enum EnemyModelLoader {
         case "grape":
             // Meshy grape lobber was 180° off after Y-up convert — yaw +90° aims barrel +Z.
             content.eulerAngles.y = .pi / 2
+        case "raspberry":
+            // Warship hull — match grape / cannon barrel-along-X convention.
+            content.eulerAngles.y = .pi / 2
+        case "citrusSkyCruiser":
+            // Sky cruiser — same barrel-along-X / nose +Z convention.
+            content.eulerAngles.y = .pi / 2
         case "cannon":
             // Rosechrome barrel along longest axis — +90° aims muzzle +Z.
             content.eulerAngles.y = .pi / 2
         case "discoCannon":
             // Disco beacon — same barrel-along-X convention as the rosechrome pad gun.
+            content.eulerAngles.y = .pi / 2
+        case "concreteSentinel":
+            // Brutalist turret — barrel along longest axis, aim +Z.
             content.eulerAngles.y = .pi / 2
         default:
             break
@@ -128,7 +164,8 @@ enum EnemyModelLoader {
                 let metal: Float
                 let rough: Float
                 switch name {
-                case "cannon", "discoCannon", "base":
+                case "cannon", "discoCannon", "base", "concreteSentinel", "skySentinel", "bananaPalace",
+                     "citrusSkyCruiser":
                     metal = 0.12
                     rough = 0.42
                 default:
@@ -164,8 +201,11 @@ enum EnemyModelLoader {
         let targetLen: Float
         switch name {
         case "base": targetLen = 16
-        case "cannon": targetLen = 6.8
+        case "skySentinel": targetLen = 38
+        case "bananaPalace": targetLen = 44
+        case "cannon", "concreteSentinel": targetLen = 6.8
         case "discoCannon": targetLen = 8.5
+        case "citrusSkyCruiser": targetLen = 2.55
         default: targetLen = 2.2
         }
         if longest > 0.01 {
@@ -178,8 +218,8 @@ enum EnemyModelLoader {
 
         let root = SCNNode()
         switch name {
-        case "base": root.name = "recycler"
-        case "cannon", "discoCannon": root.name = "tower"
+        case "base", "skySentinel", "bananaPalace": root.name = "recycler"
+        case "cannon", "discoCannon", "concreteSentinel": root.name = "tower"
         default: root.name = "target"
         }
         root.addChildNode(visual)
@@ -194,7 +234,8 @@ extension FruitKind {
         case .orange: "orange"
         case .pear: "pear"
         case .strawberry: "strawberry"
-        case .lemon: "lemon"
+        case .raspberry: "raspberry"
+        case .lemon: "citrusSkyCruiser"
         case .watermelon: "watermelon"
         case .banana: "banana"
         case .grape: "grape"
@@ -206,8 +247,9 @@ extension FruitKind {
         case .apple: "APPLE SCOUT"
         case .orange: "ORANGE TANK"
         case .pear: "PEAR RAIDER"
-        case .strawberry: "BERRY GUN"
-        case .lemon: "LEMON SCOUT"
+        case .strawberry: "STRAWBERRY TANK"
+        case .raspberry: "RASPBERRY WARSHIP"
+        case .lemon: "CITRUS SKY CRUISER"
         case .watermelon: "MELON HEAVY"
         case .banana: "BANANA SCOUT"
         case .grape: "GRAPE LOBBER"

@@ -2,6 +2,7 @@ import AppKit
 import AppPlugins
 import ChatCore
 import GameController
+import QuartzCore
 import SceneKit
 
 public final class BananaBlasterController: NSViewController, PluginContentControlling {
@@ -129,6 +130,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.score = session.score
         hud.blips = session.radarBlips
         hud.grenadeCharge = session.grenadeCharge
+        hud.grenadeAmmo = session.grenadeAmmo
         hud.zombieCharges = session.zombieCharges
         hud.zombieCool = session.zombieCool
         hud.enemyBaseFrac = session.enemyBaseMaxHealth > 0
@@ -159,6 +161,35 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.interactionPrompt = session.interactionPrompt
         hud.cavePrizeKind = session.cavePrizeKind
         hud.cavePrizeLooted = session.cavePrizeLooted
+        hud.pillStatusLine = session.pillStatusLine
+        hud.clobberTitleAge = session.clobberTitleAge
+        hud.clobberComicFadeSeconds = MissionConfig.clobberComicFadeSeconds
+        hud.clobberComicMaxWidth = MissionConfig.clobberComicMaxWidth
+        hud.clobberComicEdgeInset = MissionConfig.clobberComicEdgeInset
+        if let scn = scnView {
+            session.hudViewSize = SIMD2(Float(scn.bounds.width), Float(scn.bounds.height))
+        }
+        let now = CACurrentMediaTime()
+        hud.clobberComics = session.clobberComicBursts.map { burst in
+            (
+                name: burst.resourceName,
+                nx: burst.nx,
+                ny: burst.ny,
+                age: Float(now - burst.bornMedia)
+            )
+        }
+        if let world = session.pillStatusWorldPosition, let scn = scnView {
+            let projected = scn.projectPoint(SCNVector3(world.x, world.y, world.z))
+            // SceneKit Y is bottom-up in view coords; NSView draw is also bottom-up.
+            if projected.z > 0, projected.z < 1 {
+                hud.pillStatusScreenPoint = NSPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
+            } else {
+                hud.pillStatusScreenPoint = nil
+                hud.pillStatusLine = nil
+            }
+        } else {
+            hud.pillStatusScreenPoint = nil
+        }
         switch session.controlMode {
         case .tank: hud.controlModeName = "tank"
         case .onFoot: hud.controlModeName = "onFoot"
@@ -211,6 +242,11 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
             guard let self, let session = self.session else { return event }
             let code = event.keyCode
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            // ⌘W / ⌘Q / etc. must reach the menu — W is also throttle (keycode 13).
+            if flags.contains(.command) || flags.contains(.control) {
+                return event
+            }
             switch event.type {
             case .keyDown:
                 // Avoid key-repeat floods filling edge set for toggles.

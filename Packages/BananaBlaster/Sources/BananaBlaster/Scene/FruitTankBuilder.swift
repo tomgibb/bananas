@@ -3,7 +3,7 @@ import SceneKit
 import simd
 
 enum FruitKind: CaseIterable {
-    case apple, orange, pear, strawberry, lemon, watermelon, banana, grape
+    case apple, orange, pear, strawberry, raspberry, lemon, watermelon, banana, grape
 
     var isHeavy: Bool {
         self == .watermelon || self == .grape
@@ -15,6 +15,7 @@ enum FruitKind: CaseIterable {
         case .orange: NSColor(calibratedRed: 0.50, green: 0.32, blue: 0.14, alpha: 1)
         case .pear: NSColor(calibratedRed: 0.36, green: 0.40, blue: 0.20, alpha: 1)
         case .strawberry: NSColor(calibratedRed: 0.48, green: 0.18, blue: 0.18, alpha: 1)
+        case .raspberry: NSColor(calibratedRed: 0.55, green: 0.12, blue: 0.28, alpha: 1)
         case .lemon: NSColor(calibratedRed: 0.48, green: 0.44, blue: 0.22, alpha: 1)
         case .watermelon: NSColor(calibratedRed: 0.22, green: 0.32, blue: 0.20, alpha: 1)
         case .banana: NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
@@ -28,6 +29,7 @@ enum FruitKind: CaseIterable {
         case .orange: NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.18, alpha: 1)
         case .pear: NSColor(calibratedRed: 0.93, green: 0.95, blue: 0.7, alpha: 1)
         case .strawberry: NSColor(calibratedRed: 0.95, green: 0.28, blue: 0.32, alpha: 1)
+        case .raspberry: NSColor(calibratedRed: 0.85, green: 0.15, blue: 0.45, alpha: 1)
         case .lemon: NSColor(calibratedRed: 1.0, green: 0.96, blue: 0.55, alpha: 1)
         case .watermelon: NSColor(calibratedRed: 0.92, green: 0.18, blue: 0.28, alpha: 1)
         case .banana: NSColor(calibratedRed: 1.0, green: 0.92, blue: 0.45, alpha: 1)
@@ -39,6 +41,7 @@ enum FruitKind: CaseIterable {
         switch self {
         case .watermelon: NSColor(calibratedRed: 0.75, green: 0.85, blue: 0.55, alpha: 1)
         case .strawberry: NSColor(calibratedRed: 0.2, green: 0.55, blue: 0.15, alpha: 1)
+        case .raspberry: NSColor(calibratedRed: 0.55, green: 0.15, blue: 0.72, alpha: 1)
         case .pear: NSColor(calibratedRed: 0.35, green: 0.55, blue: 0.12, alpha: 1)
         case .banana: NSColor(calibratedWhite: 0.12, alpha: 1)
         case .grape: NSColor(calibratedRed: 0.28, green: 0.08, blue: 0.4, alpha: 1)
@@ -55,20 +58,20 @@ enum FruitTankBuilder {
         if kind == .banana {
             return makeArmored(.banana, menace: 0)
         }
-        // Home-base lemons: exact lemon fruit silhouette on tiny tracks.
-        if kind == .lemon {
-            return makeLemonTank()
-        }
-        // Enemy Meshy apple / orange / grape when present.
-        if (kind == .apple || kind == .orange || kind == .grape),
+        // Meshy citrus sky cruiser (lemon unit) + other imported fruit hulls.
+        if (kind == .apple || kind == .orange || kind == .grape
+            || kind == .strawberry || kind == .raspberry || kind == .lemon),
            let imported = EnemyModelLoader.loadFruit(kind)
         {
             return imported
         }
+        if kind == .lemon {
+            return makeLemonTank()
+        }
         return makeArmored(kind, menace: menace)
     }
 
-    /// Bright citrus oval with stem + nipple tips — reads as a real lemon, with toy guns/tracks.
+    /// Bright citrus oval with stem + nipple tips — fallback if the Meshy sky cruiser is missing.
     private static func makeLemonTank() -> SCNNode {
         let root = SCNNode()
         root.name = "target"

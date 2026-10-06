@@ -9,29 +9,144 @@ enum TankLoader {
         case emptyScene
     }
 
+    /// World-space longest-axis length for the Meshy Banana Blaster.
+    /// Bump this to enlarge the player tank (was 4.4 ≈ old OBJ footprint).
+    static var bananaBlasterTargetLen: Float = 8.2
+
+    /// Hover ride height above terrain (a few feet — whole hull floats).
+    static var bananaBlasterHoverClearance: Float = 1.95
+    /// Set when the Meshy hover hull is active (vs wheeled OBJ fallback).
+    private(set) static var usesHoverRide = false
+
+    /// Soft drop-shadow radius under the hover hull (scaled by tank size).
+    static var bananaBlasterHoverShadowRadius: Float = 2.6
+    static var bananaBlasterHoverShadowOpacity: CGFloat = 0.62
+    /// Altitude where the drop shadow has shrunk away.
+    static var bananaBlasterHoverShadowFadeHeight: Float = 12
+
     private static var template: SCNNode?
 
-    /// True once the Meshy OBJ is parsed this process.
+    /// Soft black elliptical gaussian (premultiplied alpha).
+    private static let hoverShadowImage: CGImage = {
+        let dim = 256
+        let bytesPerRow = dim * 4
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        let cx = Float(dim - 1) * 0.5
+        let cy = Float(dim - 1) * 0.5
+        let sigmaX = Float(dim) * 0.20
+        let sigmaZ = Float(dim) * 0.16
+        for y in 0..<dim {
+            for x in 0..<dim {
+                let dx = (Float(x) - cx) / sigmaX
+                let dy = (Float(y) - cy) / sigmaZ
+                let g = exp(-0.5 * (dx * dx + dy * dy))
+                let a = max(0, min(1, g))
+                let soft = a * a * (3 - 2 * a)
+                let alpha = UInt8(soft * 255)
+                let i = (y * dim + x) * 4
+                pixels[i + 0] = 0
+                pixels[i + 1] = 0
+                pixels[i + 2] = 0
+                pixels[i + 3] = alpha
+            }
+        }
+        let data = CFDataCreate(nil, pixels, pixels.count)!
+        let provider = CGDataProvider(data: data)!
+        return CGImage(
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )!
+    }()
+
+    /// True once the player hull is parsed this process.
     static var isCached: Bool { template != nil }
 
-    /// Prefer the exported OBJ (SceneKit-native). Orientation is already
-    /// blossom-tip / guns → +Z in that file.
+    /// Prefer Meshy Banana Blaster USDZ; fall back to legacy OBJ.
     static func loadBananaTank() throws -> SCNNode {
         if let template {
-            return template.clone()
+            let clone = template.clone()
+            ensureHoverShadow(on: clone)
+            return clone
+        }
+        if let url = Bundle.module.url(
+            forResource: "bananaBlaster",
+            withExtension: "usdz",
+            subdirectory: "TankModel"
+        ) ?? Bundle.module.url(forResource: "bananaBlaster", withExtension: "usdz") {
+            return try loadUSDZ(url: url)
         }
         if let url = Bundle.module.url(
             forResource: "banana_tank",
             withExtension: "obj",
             subdirectory: "TankModel"
-        ) {
-            return try loadOBJ(url: url)
-        }
-        // Flattened resource layout fallback.
-        if let url = Bundle.module.url(forResource: "banana_tank", withExtension: "obj") {
+        ) ?? Bundle.module.url(forResource: "banana_tank", withExtension: "obj") {
             return try loadOBJ(url: url)
         }
         throw LoaderError.missingResource
+    }
+
+    private static func loadUSDZ(url: URL) throws -> SCNNode {
+        let scene = try SCNScene(
+            url: url,
+            options: [
+                .convertToYUp: true,
+                .createNormalsIfAbsent: true,
+            ]
+        )
+
+        let content = SCNNode()
+        content.name = "importedMesh"
+        for child in scene.rootNode.childNodes {
+            content.addChildNode(child.clone())
+        }
+        guard !content.childNodes.isEmpty else { throw LoaderError.emptyScene }
+
+        // 90° CCW (from above) so nose / guns face +Z like the old tank.
+        content.eulerAngles.y = .pi / 2
+
+        brightenPeelMaterials(on: content)
+
+        let visual = SCNNode()
+        visual.name = "tankVisual"
+        visual.addChildNode(content)
+
+        let (minB, maxB) = visual.boundingBox
+        let size = SCNVector3(maxB.x - minB.x, maxB.y - minB.y, maxB.z - minB.z)
+        let longest = max(size.x, max(size.y, size.z))
+        let targetLen = bananaBlasterTargetLen
+        if longest > 0.01 {
+            let s = targetLen / Float(longest)
+            visual.scale = SCNVector3(s, s, s)
+        }
+
+        let midX = (minB.x + maxB.x) * 0.5
+        let midZ = (minB.z + maxB.z) * 0.5
+        visual.pivot = SCNMatrix4MakeTranslation(midX, minB.y, midZ)
+        // Clearance is applied in GameSession via `bananaBlasterHoverClearance`.
+
+        let root = SCNNode()
+        root.name = "tank"
+        root.addChildNode(visual)
+        // Hover hull — gun/tail mounts only, no rubber tires.
+        attachHardware(to: root, includeWheels: false)
+        attachHoverShadow(to: root)
+        usesHoverRide = true
+
+        NSLog(
+            "BananaBlaster: USDZ banana blaster loaded bounds y=%.2f..%.2f z=%.2f..%.2f target=%.2f",
+            minB.y, maxB.y, minB.z, maxB.z, targetLen
+        )
+        template = root
+        return root.clone()
     }
 
     private static func loadOBJ(url: URL) throws -> SCNNode {
@@ -51,20 +166,7 @@ enum TankLoader {
         }
         guard !visual.childNodes.isEmpty else { throw LoaderError.emptyScene }
 
-        // Force readable PBR (Meshy metalness is often wrong for organic mats).
-        visual.enumerateHierarchy { node, _ in
-            guard let mats = node.geometry?.materials else { return }
-            for mat in mats {
-                mat.lightingModel = .physicallyBased
-                mat.fillMode = .fill
-                mat.isDoubleSided = true
-                mat.metalness.contents = NSNumber(value: 0.08)
-                mat.roughness.contents = NSNumber(value: 0.62)
-                if mat.diffuse.contents == nil {
-                    mat.diffuse.contents = NSColor(calibratedRed: 1, green: 0.85, blue: 0.2, alpha: 1)
-                }
-            }
-        }
+        brightenPeelMaterials(on: visual)
 
         let scale: Float = 3.88
         visual.scale = SCNVector3(scale, scale, scale)
@@ -77,7 +179,8 @@ enum TankLoader {
         let root = SCNNode()
         root.name = "tank"
         root.addChildNode(visual)
-        attachHardware(to: root)
+        attachHardware(to: root, includeWheels: true)
+        usesHoverRide = false
 
         NSLog(
             "BananaBlaster: OBJ tank loaded bounds y=%.2f..%.2f z=%.2f..%.2f",
@@ -87,7 +190,99 @@ enum TankLoader {
         return root.clone()
     }
 
-    static func attachHardware(to root: SCNNode) {
+    /// Keep peel readable outdoors — Meshy chrome metalness goes black without IBL.
+    private static func brightenPeelMaterials(on root: SCNNode) {
+        root.enumerateHierarchy { node, _ in
+            guard let mats = node.geometry?.materials else { return }
+            for mat in mats {
+                mat.lightingModel = .physicallyBased
+                mat.fillMode = .fill
+                mat.isDoubleSided = true
+                mat.metalness.contents = NSNumber(value: 0.08)
+                mat.roughness.contents = NSNumber(value: 0.62)
+                if mat.diffuse.contents == nil {
+                    mat.diffuse.contents = NSColor(calibratedRed: 1, green: 0.85, blue: 0.2, alpha: 1)
+                }
+                if mat.emission.contents == nil, let diff = mat.diffuse.contents {
+                    mat.emission.contents = diff
+                    mat.emission.intensity = 0.14
+                }
+            }
+        }
+    }
+
+    /// Soft drop shadow under the hull (stays on the dirt).
+    private static func attachHoverShadow(to root: SCNNode) {
+        ensureHoverShadow(on: root)
+    }
+
+    static func ensureHoverShadow(on root: SCNNode) {
+        root.childNode(withName: "hoverShadow", recursively: false)?.removeFromParentNode()
+
+        let sizeScale = bananaBlasterTargetLen / 4.4
+        let r = CGFloat(bananaBlasterHoverShadowRadius * sizeScale)
+        let plane = SCNPlane(width: r * 2.2, height: r * 2.9)
+        let mat = SCNMaterial()
+        mat.lightingModel = .constant
+        mat.diffuse.contents = hoverShadowImage
+        mat.transparent.contents = hoverShadowImage
+        mat.transparencyMode = .aOne
+        mat.blendMode = .alpha
+        mat.isDoubleSided = true
+        mat.writesToDepthBuffer = false
+        mat.readsFromDepthBuffer = false
+        mat.diffuse.magnificationFilter = .linear
+        mat.diffuse.minificationFilter = .linear
+        mat.diffuse.mipFilter = .linear
+        plane.materials = [mat]
+
+        let node = SCNNode(geometry: plane)
+        node.name = "hoverShadow"
+        node.castsShadow = false
+        node.renderingOrder = 30
+        node.opacity = bananaBlasterHoverShadowOpacity
+        root.addChildNode(node)
+    }
+
+    /// Keep a flat drop shadow on the ground; shrink + fade as the tank climbs.
+    static func updateHoverShadow(on tank: SCNNode, groundY: Float, altitude: Float) {
+        guard let shadow = tank.childNode(withName: "hoverShadow", recursively: false) else {
+            if usesHoverRide { ensureHoverShadow(on: tank) }
+            return
+        }
+        let fadeH = max(0.5, bananaBlasterHoverShadowFadeHeight)
+        let t = min(1, max(0, altitude / fadeH))
+
+        // World point on the dirt directly under the tank.
+        let world = SIMD3(
+            tank.simdWorldPosition.x,
+            groundY + 0.18,
+            tank.simdWorldPosition.z
+        )
+        shadow.simdPosition = tank.simdConvertPosition(world, from: nil)
+        // Stay flat on the ground even when the hull pitches / rolls.
+        let flat = simd_quatf(angle: -.pi / 2, axis: SIMD3(1, 0, 0))
+        shadow.simdOrientation = simd_mul(simd_inverse(tank.simdOrientation), flat)
+
+        // Higher → smaller puddle (classic drop shadow), not larger.
+        let size = 1.0 - t * 0.78
+        shadow.simdScale = SIMD3(size, size, 1)
+        let op = bananaBlasterHoverShadowOpacity * CGFloat(1 - t)
+        shadow.opacity = op
+        shadow.isHidden = op < 0.03
+    }
+
+    /// True when this hull is the Meshy hover blaster (has a ground puddle).
+    static func isHoverHull(_ tank: SCNNode) -> Bool {
+        tank.childNode(withName: "hoverShadow", recursively: false) != nil
+    }
+
+    /// Terrain floor for the player tank (hover blaster rides above dirt).
+    static func rideHeight(groundY: Float, tank: SCNNode) -> Float {
+        groundY + (usesHoverRide || isHoverHull(tank) ? bananaBlasterHoverClearance : 0)
+    }
+
+    static func attachHardware(to root: SCNNode, includeWheels: Bool = true) {
         if root.childNode(withName: "gunMount", recursively: false) != nil { return }
 
         let gunMount = SCNNode()
@@ -107,7 +302,7 @@ enum TankLoader {
 
         let eye = SCNNode()
         eye.name = "cockpitEye"
-        eye.position = SCNVector3(0, 1.4, 0.42)
+        eye.position = SCNVector3(0, 1.95, 0.42)
         root.addChildNode(eye)
 
         let tail = SCNNode()
@@ -115,7 +310,9 @@ enum TankLoader {
         tail.position = SCNVector3(0, 1.08, -1.92)
         root.addChildNode(tail)
 
-        attachWheels(to: root)
+        if includeWheels {
+            attachWheels(to: root)
+        }
     }
 
     private static func attachWheels(to root: SCNNode) {

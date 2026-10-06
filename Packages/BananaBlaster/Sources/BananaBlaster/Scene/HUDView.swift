@@ -16,12 +16,13 @@ final class HUDView: NSView {
     var heading: Float = 0
     var blips: [GameSession.RadarBlip] = []
     var grenadeCharge: Float = 0
+    var grenadeAmmo: Int = 40
     var zombieCharges: Int = 3
     var zombieCool: Float = 0
     var enemyBaseFrac: Float = 1
     var recyclersAlive: Int = 6
-    var recyclersTotal: Int = 6
-    var recyclerPips: [Bool] = Array(repeating: true, count: 6)
+    var recyclersTotal: Int = 7
+    var recyclerPips: [Bool] = Array(repeating: true, count: 7)
     var recyclerPipColors: [NSColor] = []
     var livesRemaining: Int = 3
     var livesMax: Int = 3
@@ -58,8 +59,22 @@ final class HUDView: NSView {
     /// Flat Zelda cave shop (nil when not in a cave).
     var cavePrizeKind: CaveLootKind?
     var cavePrizeLooted = false
+    /// Pill effect countdown drawn above the tank (screen space).
+    var pillStatusLine: String?
+    var pillStatusScreenPoint: NSPoint?
+    /// Age of "IT'S CLOBBERIN' TIME" title (nil when idle).
+    var clobberTitleAge: Float?
+    /// Batman-TV comic splat cards (resource name + normalized pos + age seconds).
+    var clobberComics: [(name: String, nx: Float, ny: Float, age: Float)] = []
+    /// Fade duration for comic cards (mirrors MissionConfig — adjustable).
+    var clobberComicFadeSeconds: Float = 3
+    /// Max drawn width for each transparent comic card (peak punch size).
+    var clobberComicMaxWidth: CGFloat = 130
+    /// Keep comics this many points inside the viewport edges.
+    var clobberComicEdgeInset: CGFloat = 200
 
     private let peel = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
+    private var clobberImageCache: [String: NSImage] = [:]
     private let peelDim = NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.08, alpha: 1)
     private let metal = NSColor(calibratedRed: 0.07, green: 0.07, blue: 0.08, alpha: 0.88)
     private let metalEdge = NSColor(calibratedRed: 0.14, green: 0.14, blue: 0.15, alpha: 1)
@@ -103,6 +118,7 @@ final class HUDView: NSView {
         drawWeapon(origin: NSPoint(x: w - 196, y: 22))
         drawAirstrikeReadout(cx: w * 0.5, y: h * 0.18)
         drawInteractionPrompt(w: w, h: h)
+        drawPillStatus()
         if sniperZoomed {
             drawSniperScope(w: w, h: h)
             drawSniperAmmo(w: w, h: h)
@@ -110,7 +126,10 @@ final class HUDView: NSView {
             drawSniperAmmo(w: w, h: h)
         }
 
-        if let bannerOverlay, missionOverlay == nil {
+        // Full-screen Batman comic hits (under the pickup title).
+        drawClobberComics(w: w, h: h)
+
+        if let bannerOverlay, missionOverlay == nil, clobberTitleAge == nil {
             let ba: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedSystemFont(ofSize: 16, weight: .bold),
                 .foregroundColor: peel,
@@ -135,6 +154,9 @@ final class HUDView: NSView {
             let size = (hint as NSString).size(withAttributes: ha)
             (hint as NSString).draw(at: NSPoint(x: (w - size.width) * 0.5, y: h * 0.28), withAttributes: ha)
         }
+
+        // Pickup title sits above chrome / comics so it can't hide under the HUD.
+        drawClobberTitle(w: w, h: h)
 
         if let deathOverlay, !deathOverlay.isEmpty {
             drawDeathScreen(deathOverlay, w: w, h: h)
@@ -405,7 +427,14 @@ final class HUDView: NSView {
     }
 
     /// Shared title / win / lose lettering — dense peel dots over a black underlay.
-    private func drawHalftoneText(_ text: String, center: NSPoint, height: CGFloat, color: NSColor) {
+    private func drawHalftoneText(
+        _ text: String,
+        center: NSPoint,
+        height: CGFloat,
+        color: NSColor,
+        fraction: CGFloat = 1
+    ) {
+        guard fraction > 0.01 else { return }
         let rgb = color.usingColorSpace(.deviceRGB) ?? color
         var r: CGFloat = 1
         var g: CGFloat = 1
@@ -426,8 +455,145 @@ final class HUDView: NSView {
             in: NSRect(origin: origin, size: size),
             from: .zero,
             operation: .sourceOver,
-            fraction: 1
+            fraction: fraction
         )
+    }
+
+    /// Big-game font flash — IT'S / CLOBBERIN' / TIME slam in one after another.
+    /// Independent of `clobber_test` — any clobber pickup triggers this.
+    private func drawClobberTitle(w: CGFloat, h: CGFloat) {
+        guard let age = clobberTitleAge else { return }
+        let hold = MissionConfig.clobberTitleHold
+        let fade = MissionConfig.clobberTitleFade
+        let stagger = MissionConfig.clobberTitleWordStagger
+        let slam = max(0.06, MissionConfig.clobberTitleWordSlam)
+
+        let fadeAlpha: CGFloat
+        if age < hold {
+            fadeAlpha = 1
+        } else {
+            fadeAlpha = CGFloat(max(0, 1 - (age - hold) / max(0.01, fade)))
+        }
+        guard fadeAlpha > 0.02 else { return }
+
+        // Hard wash — slam words must read on bright terrain / busy HUD.
+        NSColor(calibratedWhite: 0, alpha: 0.55 * fadeAlpha).setFill()
+        NSBezierPath(rect: bounds).fill()
+
+        let words: [(text: String, line: Int)] = [
+            ("IT'S", 0),
+            ("CLOBBERIN'", 0),
+            ("TIME", 1),
+        ]
+        let lineH = Self.halftoneTitleLineHeight(viewHeight: h) * 1.12
+        let line0Y = h * 0.58
+        let line1Y = line0Y - lineH * 1.12
+        let gap = lineH * 0.22
+
+        func wordWidth(_ text: String, height: CGFloat) -> CGFloat {
+            let font = NSFont.systemFont(ofSize: height * 0.92, weight: .black)
+            return (text as NSString).size(withAttributes: [.font: font]).width
+        }
+
+        let line0Words = words.filter { $0.line == 0 }
+        let line0Total = line0Words.reduce(CGFloat(0)) { $0 + wordWidth($1.text, height: lineH) }
+            + gap * CGFloat(max(0, line0Words.count - 1))
+        var line0Cursor = w * 0.5 - line0Total * 0.5
+
+        for (wi, word) in words.enumerated() {
+            let enterAt = Float(wi) * stagger
+            let local = age - enterAt
+            guard local >= 0 else { continue }
+
+            // Slam: oversized → rest. Never start invisible — min alpha so it always shows.
+            let slamT = min(1, local / slam)
+            let eased = 1 - (1 - CGFloat(slamT)) * (1 - CGFloat(slamT))
+            let scale: CGFloat = 1.85 - 0.85 * eased
+            let wordAlpha = fadeAlpha * max(0.75, eased)
+            guard wordAlpha > 0.02 else { continue }
+
+            let restW = wordWidth(word.text, height: lineH)
+            let drawH = lineH * scale
+            let cy = word.line == 0 ? line0Y : line1Y
+            let cx: CGFloat
+            if word.line == 0 {
+                cx = line0Cursor + restW * 0.5
+                line0Cursor += restW + gap
+            } else {
+                cx = w * 0.5
+            }
+
+            // Light rattle after the slam lands (not the old full-line wave).
+            var vibX: CGFloat = 0
+            var vibY: CGFloat = 0
+            if slamT >= 1 {
+                let phase = CGFloat(age) * 2.2 + CGFloat(wi) * 0.7
+                vibX = sin(phase) * 1.8
+                vibY = cos(phase * 1.15) * 2.2
+            }
+
+            drawHalftoneText(
+                word.text,
+                center: NSPoint(x: cx + vibX, y: cy + vibY),
+                height: drawH,
+                color: peel,
+                fraction: wordAlpha
+            )
+        }
+    }
+
+    private func drawClobberComics(w: CGFloat, h: CGFloat) {
+        let life = max(0.05, clobberComicFadeSeconds)
+        let startW = MissionConfig.clobberComicStartWidth
+        let peakW = max(startW, MissionConfig.clobberComicPeakWidth)
+        let punchFrac = CGFloat(max(0.05, min(0.45, MissionConfig.clobberComicPunchFrac)))
+        for comic in clobberComics {
+            let t = CGFloat(comic.age / life)
+            guard t < 1 else { continue }
+            guard let image = clobberComicImage(named: comic.name) else { continue }
+
+            // Punch: start → peak quick, then scale down + fade for the rest of life.
+            let width: CGFloat
+            let alpha: CGFloat
+            if t <= punchFrac {
+                let u = t / punchFrac
+                let eased = 1 - (1 - u) * (1 - u) // ease-out snap
+                width = startW + (peakW - startW) * eased
+                alpha = 1
+            } else {
+                let u = (t - punchFrac) / (1 - punchFrac)
+                let eased = u * u // ease-in shrink
+                width = peakW * (1 - eased)
+                alpha = 1 - eased
+            }
+            guard alpha > 0.02, width > 2 else { continue }
+
+            let srcW = max(1, image.size.width)
+            let srcH = max(1, image.size.height)
+            let dw = width
+            let dh = dw * (srcH / srcW)
+            let inset = max(0, clobberComicEdgeInset)
+            let minCX = inset + dw * 0.5
+            let maxCX = max(minCX, w - inset - dw * 0.5)
+            let minCY = inset + dh * 0.5
+            let maxCY = max(minCY, h - inset - dh * 0.5)
+            let cx = min(max(CGFloat(comic.nx) * w, minCX), maxCX)
+            let cy = min(max(CGFloat(comic.ny) * h, minCY), maxCY)
+            let rect = NSRect(x: cx - dw * 0.5, y: cy - dh * 0.5, width: dw, height: dh)
+            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: alpha)
+        }
+    }
+
+    private func clobberComicImage(named name: String) -> NSImage? {
+        if let cached = clobberImageCache[name] { return cached }
+        if let url = Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Clobber")
+            ?? Bundle.module.url(forResource: name, withExtension: "png"),
+           let img = NSImage(contentsOf: url)
+        {
+            clobberImageCache[name] = img
+            return img
+        }
+        return nil
     }
 
     private func makeHalftoneImage(text: String, height: CGFloat, color: NSColor) -> NSImage {
@@ -767,13 +933,24 @@ final class HUDView: NSView {
         )
     }
 
+    private func drawPillStatus() {
+        guard let pillStatusLine, let pt = pillStatusScreenPoint else { return }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor.white,
+        ]
+        let size = (pillStatusLine as NSString).size(withAttributes: attrs)
+        let origin = NSPoint(x: pt.x - size.width * 0.5, y: pt.y)
+        (pillStatusLine as NSString).draw(at: origin, withAttributes: attrs)
+    }
+
     /// Flat Zelda shop: solid black with a plain rectangular peek for the 3D prize.
     private func drawCaveShop(w: CGFloat, h: CGFloat) {
         let floating3D = !cavePrizeLooted
             && (cavePrizeKind.map { CaveBuilder.usesFloatingShopPrize($0) } ?? false)
-        // Half the old ~300px icon; no circle — just black around a soft window.
-        let holeW: CGFloat = 220
-        let holeH: CGFloat = 180
+        // Shop window — wide enough that the Meshy hulls aren't cropped to a slit.
+        let holeW: CGFloat = 420
+        let holeH: CGFloat = 320
 
         if floating3D {
             let outer = NSBezierPath(rect: bounds)
@@ -794,8 +971,10 @@ final class HUDView: NSView {
         let title = cavePrizeLooted ? "ALREADY TAKEN" : (cavePrizeKind.map {
             switch $0 {
             case .zombiePack: "ZOMBIE PACK"
-            case .lemon: "LEMON SCOUT"
+            case .lemon: "CITRUS SKY CRUISER"
             case .nukeToken: "BIG SHOT"
+            case .peelPack: "PEEL PACK"
+            case .raspberryBrigade: "RASPBERRY BRIGADE"
             }
         } ?? "CAVE")
         let ta: [NSAttributedString.Key: Any] = [
@@ -863,47 +1042,57 @@ final class HUDView: NSView {
             )
             path.close()
             path.fill()
+        case .peelPack:
+            // Floating shop prize usually covers this; keep a flat fallback pile.
+            let peelC = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
+            peelC.setFill()
+            for i in 0..<3 {
+                let ox = center.x + CGFloat(i - 1) * size * 0.22
+                let oy = center.y + CGFloat(i % 2) * size * 0.08
+                NSBezierPath(ovalIn: NSRect(x: ox - size * 0.12, y: oy - size * 0.2, width: size * 0.24, height: size * 0.4)).fill()
+            }
+        case .raspberryBrigade:
+            let berry = NSColor(calibratedRed: 0.78, green: 0.12, blue: 0.42, alpha: 1)
+            let jam = NSColor(calibratedRed: 0.55, green: 0.1, blue: 0.75, alpha: 1)
+            jam.setFill()
+            let s = size * 0.38
+            for i in 0..<3 {
+                let ox = center.x + CGFloat(i - 1) * s * 0.55
+                let oy = center.y + CGFloat((i % 2) - 0) * s * 0.12
+                berry.setFill()
+                NSBezierPath(ovalIn: NSRect(x: ox - s * 0.45, y: oy - s * 0.5, width: s * 0.9, height: s * 1.05)).fill()
+            }
         }
     }
 
-    /// Matches `FruitTankBuilder.makeLemonTank` — citrus body, stem/leaf, treads, twin peashooters.
+    /// Flat citrus sky-cruiser silhouette for cave HUD (Meshy hull is the in-world prize).
     private func drawLemonScoutPrize(center: NSPoint, size: CGFloat) {
-        let rind = NSColor(calibratedRed: 1.0, green: 0.9, blue: 0.12, alpha: 1)
-        let rindDeep = NSColor(calibratedRed: 0.92, green: 0.78, blue: 0.08, alpha: 1)
-        let flesh = NSColor(calibratedRed: 1.0, green: 0.97, blue: 0.55, alpha: 0.55)
-        let stemBrown = NSColor(calibratedRed: 0.35, green: 0.22, blue: 0.08, alpha: 1)
-        let leafGreen = NSColor(calibratedRed: 0.28, green: 0.55, blue: 0.12, alpha: 1)
-        let tread = NSColor(calibratedWhite: 0.12, alpha: 1)
-        let gun = NSColor(calibratedWhite: 0.18, alpha: 1)
+        let rind = NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.18, alpha: 1)
+        let rindDeep = NSColor(calibratedRed: 0.88, green: 0.68, blue: 0.08, alpha: 1)
+        let canopy = NSColor(calibratedRed: 0.55, green: 0.82, blue: 0.95, alpha: 0.85)
+        let fin = NSColor(calibratedRed: 0.95, green: 0.55, blue: 0.12, alpha: 1)
 
         let s = size * 0.5
-        // Nose points right (forward), same silhouette as the in-game scout.
-        let bodyW = s * 1.28
-        let bodyH = s * 0.78
-        let bodyY = center.y + s * 0.02
+        let bodyW = s * 1.55
+        let bodyH = s * 0.48
+        let bodyY = center.y + s * 0.04
 
-        // Treads under the hull.
-        tread.setFill()
-        let treadH = s * 0.14
-        let treadW = s * 0.95
-        let treadY = bodyY - bodyH * 0.55 - treadH * 0.35
-        for dx in [-s * 0.38, s * 0.38] as [CGFloat] {
-            NSBezierPath(roundedRect: NSRect(
-                x: center.x + dx - treadW * 0.22,
-                y: treadY,
-                width: treadW * 0.44,
-                height: treadH
-            ), xRadius: 3, yRadius: 3).fill()
-        }
-        // Cross-links between treads.
-        NSBezierPath(rect: NSRect(
-            x: center.x - treadW * 0.28,
-            y: treadY + treadH * 0.25,
-            width: treadW * 0.56,
-            height: treadH * 0.45
-        )).fill()
+        // Wing fins.
+        fin.setFill()
+        let wing = NSBezierPath()
+        wing.move(to: NSPoint(x: center.x - s * 0.15, y: bodyY))
+        wing.line(to: NSPoint(x: center.x - s * 0.55, y: bodyY - s * 0.42))
+        wing.line(to: NSPoint(x: center.x + s * 0.05, y: bodyY - s * 0.12))
+        wing.close()
+        wing.fill()
+        let wing2 = NSBezierPath()
+        wing2.move(to: NSPoint(x: center.x - s * 0.15, y: bodyY))
+        wing2.line(to: NSPoint(x: center.x - s * 0.55, y: bodyY + s * 0.42))
+        wing2.line(to: NSPoint(x: center.x + s * 0.05, y: bodyY + s * 0.12))
+        wing2.close()
+        wing2.fill()
 
-        // Prolate lemon body.
+        // Sleek hull — nose to the right.
         rind.setFill()
         NSBezierPath(ovalIn: NSRect(
             x: center.x - bodyW * 0.5,
@@ -912,64 +1101,22 @@ final class HUDView: NSView {
             height: bodyH
         )).fill()
 
-        // Pointed blossom / stem tips.
         rindDeep.setFill()
-        let tipR = s * 0.16
-        for dx in [-bodyW * 0.48, bodyW * 0.48] as [CGFloat] {
-            NSBezierPath(ovalIn: NSRect(
-                x: center.x + dx - tipR * 0.55,
-                y: bodyY - tipR * 0.55,
-                width: tipR * 1.1,
-                height: tipR * 1.1
-            )).fill()
-        }
-
-        // Cheek highlight.
-        flesh.setFill()
         NSBezierPath(ovalIn: NSRect(
-            x: center.x + s * 0.08,
-            y: bodyY + s * 0.02,
-            width: s * 0.28,
-            height: s * 0.32
+            x: center.x + bodyW * 0.28,
+            y: bodyY - bodyH * 0.28,
+            width: bodyW * 0.28,
+            height: bodyH * 0.56
         )).fill()
 
-        // Stem stub + leaf on top-rear.
-        stemBrown.setFill()
-        NSBezierPath(roundedRect: NSRect(
-            x: center.x - s * 0.18,
-            y: bodyY + bodyH * 0.42,
-            width: s * 0.08,
-            height: s * 0.18
-        ), xRadius: 2, yRadius: 2).fill()
-
-        leafGreen.setFill()
-        let leaf = NSBezierPath()
-        leaf.move(to: NSPoint(x: center.x - s * 0.1, y: bodyY + bodyH * 0.52))
-        leaf.curve(
-            to: NSPoint(x: center.x + s * 0.22, y: bodyY + bodyH * 0.62),
-            controlPoint1: NSPoint(x: center.x - s * 0.02, y: bodyY + bodyH * 0.72),
-            controlPoint2: NSPoint(x: center.x + s * 0.12, y: bodyY + bodyH * 0.78)
-        )
-        leaf.curve(
-            to: NSPoint(x: center.x - s * 0.1, y: bodyY + bodyH * 0.52),
-            controlPoint1: NSPoint(x: center.x + s * 0.18, y: bodyY + bodyH * 0.48),
-            controlPoint2: NSPoint(x: center.x + s * 0.02, y: bodyY + bodyH * 0.48)
-        )
-        leaf.close()
-        leaf.fill()
-
-        // Twin peashooters from the nose.
-        gun.setFill()
-        let barrelL = s * 0.42
-        let barrelH = s * 0.055
-        for dy in [-s * 0.1, s * 0.1] as [CGFloat] {
-            NSBezierPath(roundedRect: NSRect(
-                x: center.x + bodyW * 0.42,
-                y: bodyY + dy - barrelH * 0.5,
-                width: barrelL,
-                height: barrelH
-            ), xRadius: 2, yRadius: 2).fill()
-        }
+        // Cockpit glass.
+        canopy.setFill()
+        NSBezierPath(ovalIn: NSRect(
+            x: center.x + s * 0.05,
+            y: bodyY - s * 0.08,
+            width: s * 0.28,
+            height: s * 0.16
+        )).fill()
     }
 
     private func drawSniperScope(w: CGFloat, h: CGFloat) {
@@ -1056,7 +1203,7 @@ final class HUDView: NSView {
     }
 
     private func drawBaseBar(cx: CGFloat, y: CGFloat) {
-        let width: CGFloat = 360
+        let width: CGFloat = 390
         let rect = NSRect(x: cx - width * 0.5, y: y - 8, width: width, height: 26)
         angledPanel(rect, notch: 10).fill(with: metal)
         angledPanel(rect, notch: 10).stroke(with: peel, width: 1.6)
@@ -1064,7 +1211,7 @@ final class HUDView: NSView {
         let label = "BASES \(recyclersAlive)/\(recyclersTotal)"
         (label as NSString).draw(at: NSPoint(x: rect.minX + 10, y: y - 2), withAttributes: labelAttrs(size: 10))
 
-        let pipCount = max(recyclerPips.count, 6)
+        let pipCount = max(recyclerPips.count, 7)
         for i in 0..<pipCount {
             let alive = i < recyclerPips.count ? recyclerPips[i] : false
             let px = rect.minX + 110 + CGFloat(i) * 14
@@ -1085,7 +1232,7 @@ final class HUDView: NSView {
             stroke.stroke()
         }
 
-        let bar = NSRect(x: rect.minX + 200, y: y + 2, width: 70, height: 8)
+        let bar = NSRect(x: rect.minX + 220, y: y + 2, width: 70, height: 8)
         metalEdge.setFill()
         NSBezierPath(rect: bar).fill()
         foe.setFill()
@@ -1287,8 +1434,19 @@ final class HUDView: NSView {
             height: 4
         )).fill()
 
-        let peelLabel = grenadeCharge > 0.02 ? String(format: "PEEL  %d%%", Int(grenadeCharge * 100)) : "PEEL   F"
-        (peelLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 24), withAttributes: labelAttrs())
+        let peelLabel: String
+        if grenadeAmmo <= 0 {
+            peelLabel = "PEEL  EMPTY"
+        } else if grenadeCharge > 0.02 {
+            peelLabel = String(format: "PEEL  %d  %d%%", grenadeAmmo, Int(grenadeCharge * 100))
+        } else {
+            peelLabel = String(format: "PEEL  %d   F", grenadeAmmo)
+        }
+        let peelAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
+            .foregroundColor: grenadeAmmo <= 0 ? foe : peel,
+        ]
+        (peelLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 24), withAttributes: peelAttrs)
 
         let zombieLabel: String
         if zombieCool > 0.05, zombieCharges > 0 {

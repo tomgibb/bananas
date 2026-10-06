@@ -16,6 +16,7 @@ enum MothershipTheme: CaseIterable {
     case citrus
     case blend
     case salad
+    case sentinel
 
     var primaryGlow: NSColor {
         switch self {
@@ -26,6 +27,7 @@ enum MothershipTheme: CaseIterable {
         case .citrus: NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.12, alpha: 1)
         case .blend: NSColor(calibratedRed: 0.75, green: 0.15, blue: 0.45, alpha: 1)
         case .salad: NSColor(calibratedRed: 0.95, green: 0.7, blue: 0.2, alpha: 1)
+        case .sentinel: NSColor(calibratedRed: 0.55, green: 0.72, blue: 0.95, alpha: 1)
         }
     }
 
@@ -65,13 +67,16 @@ enum MothershipTheme: CaseIterable {
                 NSColor(calibratedRed: 0.92, green: 0.12, blue: 0.14, alpha: 1),
                 NSColor(calibratedRed: 0.55, green: 0.18, blue: 0.72, alpha: 1),
             ]
+        case .sentinel:
+            let s = primaryGlow
+            return [s, s, s, s]
         }
     }
 
     var pipColor: NSColor { primaryGlow }
 }
 
-/// Six far-spaced Instant Action pads on the big map.
+/// Instant Action pads — six rim bases + Banana Patch starter + late SKY SENTINEL.
 enum AssaultPad: Int, CaseIterable {
     case orangeGrove = 0
     case appleOrchard = 1
@@ -79,6 +84,20 @@ enum AssaultPad: Int, CaseIterable {
     case citrusMix = 3
     case orchardBlend = 4
     case fruitSalad = 5
+    /// Easy starter pad near home — first fight.
+    case bananaPatch = 6
+    /// Final hard pad — Concrete Sentinel mothership + mobile Sky Sentinel turrets.
+    case skySentinel = 7
+
+    /// The six classic rim bases (unlock condition for Sky Sentinel).
+    static var rimPads: [AssaultPad] {
+        [.orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix, .orchardBlend, .fruitSalad]
+    }
+
+    /// Pads present at Instant Action start (Sky Sentinel waits unless testing).
+    static var startingPads: [AssaultPad] {
+        rimPads + [.bananaPatch]
+    }
 
     var xz: SIMD2<Float> {
         switch self {
@@ -88,6 +107,15 @@ enum AssaultPad: Int, CaseIterable {
         case .citrusMix: SIMD2(690, 750)
         case .orchardBlend: SIMD2(-840, 390)
         case .fruitSalad: SIMD2(30, 960)
+        // NE of home (~300u) — soft intro before the rim war.
+        case .bananaPatch: SIMD2(200, -620)
+        case .skySentinel:
+            if MissionConfig.sentinel_testing {
+                // Far enough from home to fight without stacking on the banana pad.
+                SIMD2(320, -480)
+            } else {
+                SIMD2(0, 120)
+            }
         }
     }
 
@@ -99,6 +127,8 @@ enum AssaultPad: Int, CaseIterable {
         case .citrusMix: "CITRUS MIX"
         case .orchardBlend: "ORCHARD BLEND"
         case .fruitSalad: "FRUIT SALAD"
+        case .bananaPatch: "BANANA PATCH"
+        case .skySentinel: "BRUTALIST CITY"
         }
     }
 
@@ -110,51 +140,73 @@ enum AssaultPad: Int, CaseIterable {
         case .citrusMix: .citrus
         case .orchardBlend: .blend
         case .fruitSalad: .salad
+        case .bananaPatch: .banana
+        case .skySentinel: .sentinel
         }
     }
 
     /// What this pad builds / garrisons.
     var garrisonKinds: [FruitKind] {
         switch self {
+        case .bananaPatch: [.orange]
         case .orangeGrove: [.orange]
         case .appleOrchard: [.apple]
         case .grapeVineyard: [.grape]
         case .citrusMix: [.orange, .apple]
         case .orchardBlend: [.apple, .grape]
         case .fruitSalad: [.orange, .apple, .grape]
+        case .skySentinel: [.orange, .apple, .grape]
         }
     }
 
     var recyclerHP: Float {
         switch self {
+        case .bananaPatch: 320
         case .orangeGrove: 480
         case .appleOrchard: 560
         case .grapeVineyard: 680
         case .citrusMix: 860
         case .orchardBlend: 1100
         case .fruitSalad: 1450
+        case .skySentinel: 2100
         }
     }
 
     var towerCount: Int {
         switch self {
+        case .bananaPatch: 1
         case .orangeGrove: 2
         case .appleOrchard: 2
         case .grapeVineyard: 3
         case .citrusMix: 3
         case .orchardBlend: 4
         case .fruitSalad: 5
+        case .skySentinel: 8
+        }
+    }
+
+    /// Disco Power Towers — fewer than Bop Guns on each pad.
+    var powerTowerCount: Int {
+        switch self {
+        case .bananaPatch: 0
+        case .orangeGrove, .appleOrchard: 1
+        case .grapeVineyard, .citrusMix: 1
+        case .orchardBlend: 2
+        case .fruitSalad: 2
+        case .skySentinel: 2
         }
     }
 
     var initialGarrison: Int {
         switch self {
+        case .bananaPatch: 2
         case .orangeGrove: 3
         case .appleOrchard: 3
         case .grapeVineyard: 4
         case .citrusMix: 5
         case .orchardBlend: 6
         case .fruitSalad: 7
+        case .skySentinel: 10
         }
     }
 
@@ -162,12 +214,14 @@ enum AssaultPad: Int, CaseIterable {
 
     var reinforceReserve: Int {
         switch self {
+        case .bananaPatch: 2
         case .orangeGrove: 4
         case .appleOrchard: 4
         case .grapeVineyard: 6
         case .citrusMix: 8
         case .orchardBlend: 10
         case .fruitSalad: 12
+        case .skySentinel: 16
         }
     }
 
@@ -175,47 +229,65 @@ enum AssaultPad: Int, CaseIterable {
 
     var spawnInterval: Float {
         switch self {
+        case .bananaPatch: 14
         case .orangeGrove: 12
         case .appleOrchard: 11
         case .grapeVineyard: 9.5
         case .citrusMix: 8
         case .orchardBlend: 6.5
         case .fruitSalad: 5.5
+        case .skySentinel: 4.5
         }
     }
 
     var unitScale: Float {
         switch self {
+        case .bananaPatch: 1.85
         case .orangeGrove: 2.0
         case .appleOrchard: 2.1
         case .grapeVineyard: 2.25
         case .citrusMix: 2.4
         case .orchardBlend: 2.65
         case .fruitSalad: 3.0
+        case .skySentinel: 2.6
         }
     }
 
-    var menace: Int { rawValue }
+    /// Combat tier — starter stays soft; rim pads keep their old 0…5 scale.
+    var menace: Int {
+        switch self {
+        case .bananaPatch: 0
+        case .skySentinel: 7
+        default: rawValue
+        }
+    }
+
+    /// Sky Sentinel gun towers roam; other pads stay planted.
+    var mobileTowers: Bool { self == .skySentinel }
 
     var towerFireInterval: Float {
         switch self {
+        case .bananaPatch: 1.75
         case .orangeGrove: 1.55
         case .appleOrchard: 1.45
         case .grapeVineyard: 1.3
         case .citrusMix: 1.15
         case .orchardBlend: 0.95
         case .fruitSalad: 0.85
+        case .skySentinel: MissionConfig.sentinelTowerFireInterval
         }
     }
 
     var towerHeatPerShot: Float {
         switch self {
+        case .bananaPatch: 0.4
         case .orangeGrove: 0.34
         case .appleOrchard: 0.32
         case .grapeVineyard: 0.28
         case .citrusMix: 0.26
         case .orchardBlend: 0.22
         case .fruitSalad: 0.18
+        case .skySentinel: MissionConfig.sentinelTowerHeatPerShot
         }
     }
 
@@ -231,11 +303,11 @@ enum AssaultPad: Int, CaseIterable {
 /// BZ98 recyclers as funky Parliament motherships + gun towers.
 enum BaseBuilder {
     static let homeXZ = SIMD2<Float>(0, -840)
-    /// Legacy alias: hardest pad.
+    /// Legacy alias: hardest starting pad.
     static var enemyXZ: SIMD2<Float> { AssaultPad.fruitSalad.xz }
 
     static var enemyPads: [SIMD2<Float>] {
-        AssaultPad.allCases.map(\.xz)
+        AssaultPad.startingPads.map(\.xz)
     }
 
     static func makeRecycler(faction: UnitFaction, theme: MothershipTheme? = nil) -> SCNNode {
@@ -245,6 +317,12 @@ enum BaseBuilder {
         } else {
             resolved = faction == .friendly ? .banana : .orange
         }
+        if faction == .friendly {
+            return makeBananaPalace()
+        }
+        if resolved == .sentinel {
+            return makeConcreteSentinel()
+        }
         let node: SCNNode
         if let imported = EnemyModelLoader.loadBase() {
             node = finishImportedMothership(imported, theme: resolved)
@@ -253,6 +331,50 @@ enum BaseBuilder {
             attachSniperOrbs(to: node, theme: resolved)
         }
         return node
+    }
+
+    /// Meshy Banana Palace — friendly home fortress (big + tanky).
+    static func makeBananaPalace() -> SCNNode {
+        if let imported = EnemyModelLoader.loadBananaPalace() {
+            return finishImportedMothership(imported, theme: .banana, rootScale: 2.05)
+        }
+        if let imported = EnemyModelLoader.loadBase() {
+            return finishImportedMothership(imported, theme: .banana, rootScale: 1.85)
+        }
+        let node = makeMothership(theme: .banana)
+        node.scale = SCNVector3(1.6, 1.6, 1.6)
+        attachSniperOrbs(to: node, theme: .banana)
+        return node
+    }
+
+    /// Meshy Sky Sentinel Tower — stationary mothership (same finish path as other bases).
+    static func makeConcreteSentinel() -> SCNNode {
+        if let imported = EnemyModelLoader.loadSkySentinel() {
+            return finishImportedMothership(imported, theme: .sentinel)
+        }
+        let node = makeMothership(theme: .sentinel)
+        attachSniperOrbs(to: node, theme: .sentinel)
+        return node
+    }
+
+    static func makeGunTower(faction: UnitFaction, theme: MothershipTheme = .orange) -> SCNNode {
+        if theme == .sentinel {
+            return makeSkySentinelTower()
+        }
+        if let imported = EnemyModelLoader.loadCannon() {
+            return finishImportedTower(imported, theme: theme, rootScale: 3.1)
+        }
+        return makeProceduralGunTower(theme: theme)
+    }
+
+    /// Meshy Concrete Sentinel — mobile pink-bullet turrets (compact vs Bop Guns).
+    static func makeSkySentinelTower() -> SCNNode {
+        if let imported = EnemyModelLoader.loadConcreteSentinel() {
+            return finishImportedTower(imported, theme: .sentinel, rootScale: 1.75)
+        }
+        let tower = makeProceduralGunTower(theme: .sentinel)
+        tower.scale = SCNVector3(0.55, 0.55, 0.55)
+        return tower
     }
 
     /// Four small disco balls floating clearly above the recycler roof (sniper targets).
@@ -267,15 +389,18 @@ enum BaseBuilder {
         guard !glows.isEmpty else { return }
 
         // High above the hull — tight cluster of small disco balls.
-        let topY: Float = 10.2
-        let spread: Float = 1.35
+        let (minB, maxB) = root.boundingBox
+        let topY: Float = Float(maxB.y) > 12
+            ? Float(maxB.y) + 1.2
+            : (theme == .sentinel ? Float(maxB.y) + 1.2 : 10.2)
+        let spread: Float = theme == .sentinel || Float(maxB.y) > 12 ? 2.8 : 1.35
         let spots: [(Float, Float)] = [
             (spread, 0),
             (-spread, 0),
             (0, spread),
             (0, -spread),
         ]
-        let ballR: CGFloat = 0.42
+        let ballR: CGFloat = theme == .sentinel || Float(maxB.y) > 12 ? 0.55 : 0.42
 
         for (i, xz) in spots.enumerated() {
             let soft = glows[i % glows.count].blended(withFraction: 0.35, of: .white) ?? glows[i % glows.count]
@@ -338,10 +463,22 @@ enum BaseBuilder {
     }
 
     /// Theme the Meshy disco starship, attach turret/accents, idle bob.
-    private static func finishImportedMothership(_ root: SCNNode, theme: MothershipTheme) -> SCNNode {
+    private static func finishImportedMothership(
+        _ root: SCNNode,
+        theme: MothershipTheme,
+        rootScale: Float? = nil
+    ) -> SCNNode {
         root.name = "recycler"
-        // Loader already fits to ~12 units; nudge up so pads read as bases.
-        root.scale = SCNVector3(1.35, 1.35, 1.35)
+        // Loader already fits hull length; Sky Sentinel / Banana Palace read as fortresses.
+        let s: Float
+        if let rootScale {
+            s = rootScale
+        } else if theme == .sentinel {
+            s = 1.7
+        } else {
+            s = 1.35
+        }
+        root.scale = SCNVector3(s, s, s)
         ensureRecyclerTurret(on: root, theme: theme)
         attachSniperOrbs(to: root, theme: theme)
 
@@ -350,9 +487,10 @@ enum BaseBuilder {
             ?? root.childNodes.first
         {
             visual.removeAllActions()
+            let amp: CGFloat = (theme == .sentinel || s >= 1.8) ? 0.55 : 0.4
             let bob = SCNAction.repeatForever(.sequence([
-                .moveBy(x: 0, y: 0.4, z: 0, duration: 1.9),
-                .moveBy(x: 0, y: -0.4, z: 0, duration: 1.9),
+                .moveBy(x: 0, y: amp, z: 0, duration: 1.9),
+                .moveBy(x: 0, y: -amp, z: 0, duration: 1.9),
             ]))
             bob.timingMode = .easeInEaseOut
             visual.runAction(bob)
@@ -398,17 +536,10 @@ enum BaseBuilder {
         root.addChildNode(turret)
     }
 
-    static func makeGunTower(faction: UnitFaction, theme: MothershipTheme = .orange) -> SCNNode {
-        if let imported = EnemyModelLoader.loadCannon() {
-            return finishImportedTower(imported, theme: theme, rootScale: 3.1)
-        }
-        return makeProceduralGunTower(theme: theme)
-    }
-
-    /// Tall disco-beacon turret — large grounded Meshy beacon, no stalk.
+    /// Tall disco Power Tower — large grounded Meshy beacon, no stalk.
     static func makeDiscoBeaconTower(theme: MothershipTheme = .orange) -> SCNNode {
         if let imported = EnemyModelLoader.loadDiscoCannon() {
-            return finishImportedTower(imported, theme: theme, rootScale: 3.0)
+            return finishImportedTower(imported, theme: theme, rootScale: 3.0, muzzleAtTop: true)
         }
         // Fallback: oversized procedural tower, still grounded (no pole).
         let tower = makeProceduralGunTower(theme: theme)
@@ -420,7 +551,8 @@ enum BaseBuilder {
     private static func finishImportedTower(
         _ imported: SCNNode,
         theme: MothershipTheme,
-        rootScale: Float
+        rootScale: Float,
+        muzzleAtTop: Bool = false
     ) -> SCNNode {
         let root = SCNNode()
         root.name = "tower"
@@ -439,7 +571,12 @@ enum BaseBuilder {
         let muzzleZ = maxB.z + 0.15
         let gun = SCNNode()
         gun.name = "towerGun"
-        gun.position = SCNVector3(0, midY, muzzleZ)
+        // Power Towers spit disco balls from the crown; Bop Guns from the barrel nose.
+        if muzzleAtTop {
+            gun.position = SCNVector3(0, maxB.y + 0.08, 0)
+        } else {
+            gun.position = SCNVector3(0, midY, muzzleZ)
+        }
         head.addChildNode(gun)
 
         // Soft theme lamp above the barrel so pads stay readable at range.
@@ -705,20 +842,49 @@ enum MissionConfig {
     static let worldSize: Float = 2400
     /// Camera far plane — covers a corner-to-corner look across `worldSize`.
     static let viewDistance: Float = 3800
-    /// Banana tank cruise, and the double-tap W sprint.
-    static let tankSpeed: Float = 16
-    static let tankSprintSpeed: Float = 28
+    /// East-side dusk wash: 0 = cool lunar (blue-gray), 1 = hot pink-orange.
+    /// Terrain albedo is gray; this tints lights / fog / sky. Default is cooler than the old pink dusk.
+    static var atmosphereWarmth: Float = 0.35
+    /// Extra sky emission at full dusk (keep modest or the dome goes peach).
+    static var atmosphereSkyGlow: Float = 0.28
+    /// Banana tank cruise (was old WW sprint), and double-tap W for a faster boost.
+    static let tankSpeed: Float = 36
+    static let tankSprintSpeed: Float = 54
     static let maxLives: Int = 3
     static let enemyRecyclerHP: Float = 280
-    static let friendlyRecyclerHP: Float = 420
+    /// Banana Palace home fortress — big, tanky, must not fall early.
+    static let friendlyRecyclerHP: Float = 1600
     static let towerHP: Float = 130
     static let tankHP: Float = 40
     static let heavyHP: Float = 60
+    /// Orange tanks / grape lobbers — a bit chunkier than the Meshy default hull.
+    static var orangeScaleMult: Float = 1.18
+    static var grapeScaleMult: Float = 1.18
     static let boltDamage: Float = 6
-    /// Neon-cannon disco balls — a notch above fruit-tank bolts.
-    static let discoBallDamage: Float = 11
-    static let discoBallSpeed: Float = 58
-    static let discoBallHitRadius: Float = 0.55
+    /// Neon-cannon disco balls — Power Tower main gun.
+    static var discoBallDamage: Float = 18
+    static let discoBallSpeed: Float = 62
+    static let discoBallHitRadius: Float = 0.65
+    /// Power Tower volley size (balls per trigger).
+    static var discoBallVolleyCount: Int = 2
+    /// Angular spread (radians) across a disco volley.
+    static var discoBallVolleySpread: Float = 0.12
+    /// Power Towers use this cadence — never the pad's Bop Gun spray interval.
+    static var discoTowerFireInterval: Float = 1.45
+    /// Splash scrape radius / damage when a disco ball hits near the player.
+    static var discoBallSplashRadius: Float = 4.5
+    static var discoBallSplashDamage: Float = 5
+    /// Elite Power Tower HP (not mothership-tier).
+    static var powerTowerHPBaseMult: Float = 2.2
+    static var powerTowerHPMenace: Float = 70
+    /// Pad aura while a Power Tower lives — Bop Guns fire faster / cooler.
+    static var powerAuraTowerFireMult: Float = 0.75
+    static var powerAuraTowerHeatMult: Float = 0.85
+    /// Pad aura — fruit tanks fire and chase harder.
+    static var powerAuraFruitFireMult: Float = 0.8
+    static var powerAuraFruitLeashBonus: Float = 35
+    /// How close to a Power Tower pad triggers the ONLINE banner.
+    static var powerAuraBannerRadius: Float = 160
     /// Rosechrome pad turrets — neon pink globs.
     static let pinkGlobDamage: Float = 13
     static let pinkGlobSpeed: Float = 50
@@ -731,8 +897,12 @@ enum MissionConfig {
     static let grapeLobHitRadius: Float = 2.4
     /// Player banana / bolt damage vs recyclers (guns chip armor slowly).
     static let recyclerDamageScale: Float = 0.18
-    /// Peel grenade damage vs recyclers (a little hungrier than guns).
-    static let recyclerGrenadeDamageScale: Float = 1.15
+    /// Peel grenade damage vs recyclers / Power Towers (peels used to over-delete bases).
+    static let recyclerGrenadeDamageScale: Float = 0.32
+    /// Peel grenade damage vs gun towers (Bop Guns / Sentinel turrets).
+    static let towerGrenadeDamageScale: Float = 0.38
+    /// Extra peel resist on Sky Sentinel mothership + its turrets.
+    static let sentinelGrenadeDamageScale: Float = 0.55
     /// Airstrike keeps full punch vs recyclers.
     static let recyclerAirstrikeDamageScale: Float = 1.0
     /// How far from a pad the player trips the whole garrison.
@@ -752,20 +922,236 @@ enum MissionConfig {
     /// Idle heat bleed when a tower is not firing.
     static let towerHeatIdleDrain: Float = 0.22
     static let radarRange: Float = 200
-    static let serviceRadius: Float = 24
+    /// Service bay around the Banana Palace footprint.
+    static let serviceRadius: Float = 38
     static let serviceRate: Float = 8
     static let respawnDelay: Float = 2.4
     static let scrapPickupRadius: Float = 2.8
+    /// Floating land pills — drive-over chaos pickups.
+    static let pillPickupRadius: Float = 5.5
+    static let pillEffectDuration: Float = 30
+    static let pillRespawnDelay: Float = 45
+    /// Two of each positive pill, ringed near bases.
+    static let pillCountPerKind: Int = 2
+    /// Pad-ring pills: usable on approach, but well clear of the base disk.
+    static var pillNearPadMinR: Float = 200
+    static var pillNearPadMaxR: Float = 290
+    /// Flight pills / open-field pickups stay at least this far from every pad.
+    static var pillFieldPadClearance: Float = 320
+    /// Tail-bomb (peel) volleys available at mission start.
+    static var grenadeAmmoStart: Int = 40
+    /// Extra peels granted by a peel-pack cave.
+    static var grenadeAmmoCaveReward: Int = 20
+    /// Player banana / peel damage multiplier while GIANT BANANA is active.
+    static let giantDamageMult: Float = 7
+    /// Extra hit radius on player banana shots while giant (fat fruit needs fat aim).
+    static let giantBananaHitBonus: Float = 2.4
+    /// Drive-over crush while giant (separate from Clobberin' Time).
+    static let giantStompDamage: Float = 55
+    static let giantStompCool: Float = 0.22
+    /// Giant hull top speed multiplier — big banana, big stride.
+    /// Giant stride — kept as a mult so it scales with the faster base cruise/sprint.
+    static let giantSpeedMult: Float = 1.55
+    /// Air boost / FLIGHT extras (scaled with the ~1.29× tank speed bump).
+    static let tankBoostSpeedBonus: Float = 8
+    static let flightPillSpeedBonus: Float = 5
+    /// Normal peel cruise speed — lower = longer airtime / taller arc.
+    static var grenadeCruise: Float = 22
+    /// Normal peel max flight time (seconds).
+    static var grenadeMaxFlight: Float = 1.85
+    /// Ground spacing between normal peel bananas at the landing plane.
+    static var grenadeLandSpacing: Float = 1.35
+    /// Extra lateral scatter (world units at land) on top of the even fan.
+    static var grenadeLandJitter: Float = 0.85
+    /// Forward/back land scatter as a fraction of throw range.
+    static var grenadeRangeJitterFrac: Float = 0.12
+    /// Per-banana flight-time jitter (±) — uneven arcs in one volley.
+    static var grenadeFlightJitter: Float = 0.18
+    /// Full-charge peel range (before giant mult).
+    static var grenadeMaxRange: Float = 58
+    /// Peel lob while GIANT: modest range bump (ballistics still land on the marker).
+    static var giantGrenadeRangeMult: Float = 1.55
+    /// Giant peel cruise speed — lower = longer airtime / taller arc.
+    static var giantGrenadeCruise: Float = 18.5
+    /// Giant peel max flight time (seconds) — caps how high the lob can get.
+    static var giantGrenadeMaxFlight: Float = 2.15
+    /// Ground spacing between giant peel bananas at the landing plane.
+    static var giantGrenadeLandSpacing: Float = 2.15
+    static var giantGrenadeLandJitter: Float = 1.35
+    static var giantGrenadeRangeJitterFrac: Float = 0.14
+    static var giantGrenadeFlightJitter: Float = 0.22
+    /// Extra mesh scale on top of hull giantScale for tail bombs.
+    static let giantGrenadeBananaScaleMult: Float = 1.45
+    /// Base Meshy banana scale for a normal-size peel volley.
+    static let grenadeBananaScale: Float = 1.35
+    /// Blast radius multiplier while giant.
+    static let giantGrenadeBlastMult: Float = 1.35
+    static let bananaShotDamage: Float = 20
+    /// Strawberry escort pack while STRAWBERRY ESCORT pill is active (timed).
+    static let strawberryEscortCount: Int = 5
+    /// Permanent raspberry warships from RASPBERRY BRIGADE cave loot.
+    static var raspberryBrigadeCount: Int = 3
+    /// Purple jam-ball damage from raspberry brigade.
+    static var jamBallDamage: Float = 22
+    static var jamBallSpeed: Float = 40
+    static var jamBallHitRadius: Float = 1.35
+    /// Extra jet ceiling while FLIGHT pill is active.
+    static let flyPillCeiling: Float = 48
+    /// Debug: spawn a clobber pill at home and never expire the effect.
+    static var clobber_test = false
+    /// Debug: spawn SKY SENTINEL near home at mission start (skip unlock).
+    /// `false` = final boss after all other pads fall.
+    static var sentinel_testing = false
+    /// Wide gun-tower ring around the Sky Sentinel mothership.
+    static var sentinelTowerRingRadius: Float = 110
+    /// Player must be this close before sentinel turrets leave their perimeter slot.
+    static var sentinelTowerEngageRadius: Float = 95
+    /// Slow crawl toward the player tank while engaged.
+    static var sentinelTowerMoveSpeed: Float = 5.2
+    /// Preferred standoff distance when following the player.
+    static var sentinelTowerStandoff: Float = 26
+    /// How far mobile sentinel turrets may chase from the pad center.
+    static var sentinelTowerLeash: Float = 175
+    /// Pink-glob cadence for Concrete Sentinel turrets when Power Towers are down.
+    static var sentinelTowerFireInterval: Float = 1.65
+    static var sentinelTowerHeatPerShot: Float = 0.28
+    /// Extra HP on Sky Sentinel gun towers (on top of menace scale).
+    static var sentinelTowerHPBonus: Float = 220
+    /// While Brutalist City Power Towers stand — turrets spray harder / hit harder.
+    static var sentinelPowerAuraFireMult: Float = 0.38
+    static var sentinelPowerAuraHeatMult: Float = 0.48
+    static var sentinelPowerAuraDamageMult: Float = 1.85
+    static var sentinelPowerAuraSpeedBonus: Float = 14
+    /// Brutalist City mothership — lobbed fireballs that leave ground fire.
+    static var fireballDamage: Float = 22
+    static var fireballSpeed: Float = 22
+    static var fireballGravity: Float = 28
+    static var fireballCooldown: Float = 2.4
+    static var fireballHeatPerShot: Float = 0.32
+    static var fireballHitRadius: Float = 2.8
+    static var fireballFireMin: Float = 18
+    static var fireballFireMax: Float = 210
+    /// Ground fire patch left by a fireball impact.
+    static var groundFireDuration: Float = 5
+    static var groundFireRadius: Float = 5.5
+    static var groundFireDPS: Float = 14
+    /// Slam title when Brutalist City unlocks.
+    static let finalBattleTitleHold: Float = 3.6
+    static let finalBattleTitleFade: Float = 1.0
+    static let finalBattleTitleWordStagger: Float = 0.22
+    static let finalBattleTitleWordSlam: Float = 0.12
+    /// CLOBBERIN' TIME lasts longer than other pills.
+    static let clobberDuration: Float = 45
+    /// Drive-through smash damage while CLOBBERIN' TIME is active — a bit above one banana shot (20).
+    static let clobberRamDamage: Float = 28
+    static let clobberRamCool: Float = 0.28
+    static let clobberRamRadius: Float = 3.4
+    /// Instant position shove on first clobber contact (world units).
+    static let clobberKnockPush: Float = 6.5
+    /// Velocity impulse on first clobber contact (units/sec).
+    static let clobberKnockSpeed: Float = 28
+    /// Extra knock distance/speed multiplier earned per successive hit on the same unit.
+    static let clobberKnockPerHit: Float = 0.85
+    /// Batman-TV comic hit card every N rams (1 = every contact).
+    static let clobberComicEveryNHits: Int = 1
+    /// Total punch life (appear → peak → shrink/fade), seconds — keep snappy.
+    static var clobberComicFadeSeconds: Float = 0.5
+    /// Punch scale: start width → peak width (points/pixels).
+    static let clobberComicStartWidth: CGFloat = 100
+    static let clobberComicPeakWidth: CGFloat = 150
+    /// On-screen max width (legacy alias for peak).
+    static let clobberComicMaxWidth: CGFloat = 130
+    /// Fraction of life spent punching up to peak (rest = shrink + fade).
+    static let clobberComicPunchFrac: Float = 0.18
+    /// Always one PNG per spawn (multi-enemy rams share a single card that tick).
+    static let clobberComicsPerHit: Int = 1
+    /// Hard cap on simultaneous punch PNGs — extras are dropped until a slot frees.
+    static var clobberComicMaxConcurrent: Int = 5
+    /// Min seconds between comic spawns (extra flood brake).
+    static var clobberComicMinInterval: Float = 0.12
+    /// Keep comic PNGs at least this many points/pixels inside the viewport edges.
+    static var clobberComicEdgeInset: CGFloat = 200
+    /// Pickup banner: words slam in sequence, hold, then fade.
+    static let clobberTitleHold: Float = 3.2
+    static let clobberTitleFade: Float = 0.85
+    /// Delay between each word slam (seconds).
+    static let clobberTitleWordStagger: Float = 0.28
+    /// How long each word takes to punch in.
+    static let clobberTitleWordSlam: Float = 0.14
+    /// Resource basenames under `Resources/Clobber/` (no extension).
+    static let clobberComicResources: [String] = [
+        "bam", "bang", "bash", "blam", "bonk", "boom", "clonk",
+        "crackle", "crraaack", "crunch", "kaboom", "krunch", "pow",
+        "rip", "shred", "snap", "splaat", "splat", "tear", "thud",
+        "thwack", "thwip", "whack", "wham", "whap",
+    ]
+    /// Open-map angler fish hazards.
+    static let anglerFishCount: Int = 12
+    static let anglerFishHitRadius: Float = 6.5
+    static let anglerFishHitCool: Float = 1.2
+    static let anglerFishCruiseMin: Float = 10
+    static let anglerFishCruiseMax: Float = 16
+    /// Hovering golden croissants — bump one for a flight / glide boost.
+    static var croissantCount: Int = 20
+    static var croissantHitRadius: Float = 7.5
+    static var croissantCruiseMin: Float = 6
+    static var croissantCruiseMax: Float = 11
+    /// Hover height above ground (plus bob) — low enough to drive through.
+    static var croissantHoverMin: Float = 2.8
+    static var croissantHoverMax: Float = 4.2
+    /// Seconds of FLIGHT after hitting a croissant.
+    static var croissantFlightDuration: Float = 18
+    /// Upward launch impulse on croissant bump.
+    static var croissantLaunchImpulse: Float = 22
+    /// Bopping coffee makers — drive through for a caffeine speed rush.
+    static var coffeeMakerCount: Int = 20
+    static var coffeeMakerHitRadius: Float = 7.0
+    static var coffeeMakerHoverMin: Float = 2.4
+    static var coffeeMakerHoverMax: Float = 3.6
+    /// Vertical bob amplitude (the “bop”).
+    static var coffeeMakerBobAmp: Float = 1.1
+    static var coffeeMakerBobRate: Float = 3.2
+    /// Super-speed duration after sipping a coffee maker.
+    static var coffeeSpeedDuration: Float = 20
+    /// Extra tank speed (units/sec) while caffeinated (~same ratio as pre-speed-bump +18 on 28).
+    static var coffeeSpeedBonus: Float = 23
+    /// Hovering mustard hot dogs — bump one to become the hot dog for a spell.
+    static var hotDogCount: Int = 20
+    static var hotDogHitRadius: Float = 8.5
+    static var hotDogHoverMin: Float = 2.8
+    static var hotDogHoverMax: Float = 4.0
+    static var hotDogBobAmp: Float = 0.85
+    static var hotDogBobRate: Float = 2.6
+    /// World pickup size (longest axis).
+    static var hotDogPickupTargetLen: Float = 10.5
+    /// Seconds as the mustard hot dog after a pickup.
+    static var hotDogDuration: Float = 30
+    /// Continuous mustard rope DPS — ~twin banana guns while held (20×2 / 0.08s).
+    static var mustardStreamDPS: Float = 500
+    static var mustardStreamRange: Float = 60
+    /// Generous rope thickness for hit tests (guns forgive a lot).
+    static var mustardStreamHitRadius: Float = 3.2
+    /// Max side-whip when turning / strafing (0 when still → straight rope).
+    static var mustardWaveAmp: Float = 2.8
+    static var mustardWaveRate: Float = 6.5
+    /// Rope links (cylinders between points).
+    static var mustardStreamSegments: Int = 28
+    /// Mustard nozzle — metres ahead of tank origin along yaw (must clear the bun tip).
+    static var mustardNoseForward: Float = 9.1
+    /// Mustard nozzle — height above tank footing (bun front-center ≈ 0.9–1.2).
+    static var mustardNoseHeight: Float = 1.2
+    /// Show a bright ball on the nozzle while HOT DOGGIN' (tuning aid).
+    static var mustardShowNozzleMarker: Bool = false
     static let shieldDuration: Float = 30
     static let enemyGarrison = 5
     static let allyGarrison = 3
     /// Player / ally proximity that makes a pad "hot" for reinforcements.
     static let reinforceThreatRadius: Float = 110
-    static let cruiseSpeed: Float = 13
-    static let heavyCruiseSpeed: Float = 11
-    static let hoverCruiseSpeed: Float = 15
+    static let cruiseSpeed: Float = 17
+    static let heavyCruiseSpeed: Float = 14
+    static let hoverCruiseSpeed: Float = 19
     /// Orange ground tanks — faster and slipperier than stock cruise.
-    static let orangeCruiseSpeed: Float = 19.5
+    static let orangeCruiseSpeed: Float = 25
     static let orangeTurnMult: Float = 1.55
     static let orangeStrafeMult: Float = 2.35
     static let orangeAccel: Float = 5.8
@@ -775,6 +1161,8 @@ enum MissionConfig {
     static let gunHeatIdleDrain: Float = 0.26
     /// Apple scouts ride higher than the old low hover.
     static let appleHoverAltitude: Float = 2.75
+    /// Citrus Sky Cruisers — low skim above the dirt.
+    static let citrusCruiserHoverAltitude: Float = 2.1
     static let enemyTurnRate: Float = 4.2
     static let jetFuelMax: Float = 1
     static let jetDrain: Float = 0.28
@@ -819,10 +1207,20 @@ enum MissionConfig {
     static let airstrikeDamageBase: Float = 280
     static let airstrikeDamageFalloff: Float = 320
     /// Peel grenade blast radius (XZ / ground plane).
-    static let grenadeBlast: Float = 28
-    /// Direct peel AOE damage at ground zero (before recycler scale).
-    static let grenadeDamageCore: Float = 55
-    static let grenadeDamageFalloff: Float = 40
+    static let grenadeBlast: Float = 36
+    /// Direct peel AOE damage at ground zero (before structure scales).
+    static let grenadeDamageCore: Float = 95
+    static let grenadeDamageFalloff: Float = 70
+    /// How many Meshy bananas lob out of the tail per peel volley.
+    static let grenadeBananaCount: Int = 9
+    /// Ammo spent per peel volley (hold G → release).
+    static var grenadeAmmoPerVolley: Int = 1
+    /// At or below this hull altitude, peels keep full blast / damage.
+    static let grenadeFullPowerAltitude: Float = 3.5
+    /// At this hull altitude (≈ jet ceiling), peels reach `grenadeAirPowerMin`.
+    static let grenadeWeakAltitude: Float = 20
+    /// Blast + damage multiplier when dropping from `grenadeWeakAltitude` or higher.
+    static let grenadeAirPowerMin: Float = 0.38
     /// Shown in title-screen halftone when the player wrecks. Edit freely.
     static var playerDeathMessage = "YOUR WORLD IS OVER."
     static var playerOutOfLivesMessage = "OUT OF LIVES."

@@ -6,28 +6,41 @@ enum CaveLootKind {
     case zombiePack
     case lemon
     case nukeToken
+    /// Extra tail-bomb / peel volleys for the rest of the mission.
+    case peelPack
+    /// Permanent raspberry warship squad (purple jam-balls).
+    case raspberryBrigade
 }
 
 enum CaveSite {
+    case bananaPatch
     case orangeGrove
     case appleOrchard
     case grapeVineyard
     case citrusMix
     case orchardBlend
     case fruitSalad
+    /// Freestanding berry shrine (not tied to a pad).
+    case berryHollow
+    case jamVault
 
     static var allCases: [CaveSite] {
-        [.orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix, .orchardBlend, .fruitSalad]
+        [
+            .bananaPatch, .orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix,
+            .orchardBlend, .fruitSalad, .berryHollow, .jamVault,
+        ]
     }
 
-    var pad: AssaultPad {
+    var pad: AssaultPad? {
         switch self {
+        case .bananaPatch: .bananaPatch
         case .orangeGrove: .orangeGrove
         case .appleOrchard: .appleOrchard
         case .grapeVineyard: .grapeVineyard
         case .citrusMix: .citrusMix
         case .orchardBlend: .orchardBlend
         case .fruitSalad: .fruitSalad
+        case .berryHollow, .jamVault: nil
         }
     }
 
@@ -35,43 +48,62 @@ enum CaveSite {
     /// Pads already sit near the terrain rim, so offsets point along or inward
     /// from that rim — a westward shove from Orchard Blend used to leave the mesh.
     var mouthXZ: SIMD2<Float> {
-        let p = pad.xz
-        let offset: SIMD2<Float>
-        switch self {
-        case .orangeGrove: offset = SIMD2(130, 90)
-        case .appleOrchard: offset = SIMD2(-140, 80)
-        case .grapeVineyard: offset = SIMD2(50, -150)
-        case .citrusMix: offset = SIMD2(-90, -140)
-        case .orchardBlend: offset = SIMD2(150, -30)
-        case .fruitSalad: offset = SIMD2(50, -160)
-        }
         let limit = MissionConfig.worldSize * 0.5 - 72
-        let x = min(limit, max(-limit, p.x + offset.x))
-        let z = min(limit, max(-limit, p.y + offset.y))
-        return SIMD2(x, z)
+        func clamp(_ v: SIMD2<Float>) -> SIMD2<Float> {
+            SIMD2(min(limit, max(-limit, v.x)), min(limit, max(-limit, v.y)))
+        }
+        switch self {
+        case .berryHollow:
+            // Mid-southwest pocket between home and the west pads.
+            return clamp(SIMD2(-380, -420))
+        case .jamVault:
+            // Mid-southeast pocket — second strawberry force shrine.
+            return clamp(SIMD2(420, -380))
+        case .bananaPatch, .orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix, .orchardBlend, .fruitSalad:
+            let p = pad!.xz
+            let offset: SIMD2<Float>
+            switch self {
+            case .bananaPatch: offset = SIMD2(-90, 70)
+            case .orangeGrove: offset = SIMD2(130, 90)
+            case .appleOrchard: offset = SIMD2(-140, 80)
+            case .grapeVineyard: offset = SIMD2(50, -150)
+            case .citrusMix: offset = SIMD2(-90, -140)
+            case .orchardBlend: offset = SIMD2(150, -30)
+            case .fruitSalad: offset = SIMD2(50, -160)
+            case .berryHollow, .jamVault: offset = .zero
+            }
+            return clamp(SIMD2(p.x + offset.x, p.y + offset.y))
+        }
     }
 
     var loot: CaveLootKind {
         switch self {
+        case .bananaPatch: .lemon
         case .orangeGrove, .citrusMix: .zombiePack
         case .appleOrchard, .orchardBlend: .lemon
-        case .grapeVineyard, .fruitSalad: .nukeToken
+        case .grapeVineyard: .nukeToken
+        case .fruitSalad: .peelPack
+        case .berryHollow, .jamVault: .raspberryBrigade
         }
     }
 
     var lootLabel: String {
         switch loot {
         case .zombiePack: "ZOMBIE PACK"
-        case .lemon: "LEMON SCOUT"
+        case .lemon: "CITRUS SKY CRUISER"
         case .nukeToken: "BIG SHOT"
+        case .peelPack: "PEEL PACK"
+        case .raspberryBrigade: "RASPBERRY BRIGADE"
         }
     }
 
     var takeBanner: String {
         switch loot {
         case .zombiePack: "+3 ZOMBIES"
-        case .lemon: "LEMON JOINS"
+        case .lemon: "CRUISER JOINS"
         case .nukeToken: "BIG SHOT"
+        case .peelPack: "+\(MissionConfig.grenadeAmmoCaveReward) PEELS"
+        case .raspberryBrigade: "RASPBERRY BRIGADE"
         }
     }
 }
@@ -80,6 +112,10 @@ enum CaveSite {
 enum CaveBuilder {
     static let interiorOrigin = SIMD3<Float>(0, 900, 0)
     static let zombiePackReward = 3
+    /// Permanent raspberry warships — mirrors `MissionConfig.raspberryBrigadeCount`.
+    static var raspberryBrigadeReward: Int { MissionConfig.raspberryBrigadeCount }
+    /// Extra peels — mirrors `MissionConfig.grenadeAmmoCaveReward`.
+    static var peelPackReward: Int { MissionConfig.grenadeAmmoCaveReward }
 
     /// Prize sits mid-room; camera looks in from the doorway (bottom of the black room).
     static let prizeLocal = SIMD3<Float>(0, 0.35, -1.4)
@@ -260,23 +296,85 @@ enum CaveBuilder {
         case .zombiePack:
             return makeZombiePackPrize()
         case .lemon:
-            let scout = FruitTankBuilder.make(.lemon)
-            scout.name = "lemonScoutPrize"
-            scout.scale = SCNVector3(0.4, 0.4, 0.4)
-            return scout
+            let cruiser = FruitTankBuilder.make(.lemon)
+            cruiser.name = "citrusSkyCruiserPrize"
+            cruiser.scale = SCNVector3(0.38, 0.38, 0.38)
+            prepareShopPrizeSurfaceLook(cruiser)
+            return cruiser
         case .nukeToken:
             // Same Meshy banana as peel / bomb shots — half the old shop scale (1.6 → 0.8).
             let banana = BananaShotLoader.make(scale: 0.8)
             banana.name = "bigShotPrize"
+            prepareShopPrizeSurfaceLook(banana)
             return banana
+        case .peelPack:
+            // Small peel pile — three Meshy bananas.
+            let root = SCNNode()
+            root.name = "peelPackPrize"
+            for i in 0..<3 {
+                let b = BananaShotLoader.make(scale: 0.55)
+                let a = Float(i) * 0.7 - 0.7
+                b.simdPosition = SIMD3(a * 0.35, Float(i) * 0.12, a * 0.1)
+                b.eulerAngles.y = CGFloat(a)
+                root.addChildNode(b)
+            }
+            prepareShopPrizeSurfaceLook(root)
+            return root
+        case .raspberryBrigade:
+            let berry = FruitTankBuilder.make(.raspberry)
+            berry.name = "raspberryBrigadePrize"
+            berry.scale = SCNVector3(0.34, 0.34, 0.34)
+            prepareShopPrizeSurfaceLook(berry)
+            return berry
+        }
+    }
+
+    /// Shop prizes share Meshy templates with the overworld — copy mats, keep outdoor PBR look.
+    private static func prepareShopPrizeSurfaceLook(_ root: SCNNode) {
+        root.enumerateHierarchy { node, _ in
+            guard let geo = node.geometry else { return }
+            let copies: [SCNMaterial] = geo.materials.map { src in
+                let mat = (src.copy() as? SCNMaterial) ?? SCNMaterial()
+                mat.lightingModel = .physicallyBased
+                mat.fillMode = .fill
+                mat.isDoubleSided = true
+                // Match EnemyModelLoader outdoor peel — tiny lift, no projectile glow.
+                if mat.metalness.contents == nil {
+                    mat.metalness.contents = NSNumber(value: 0.08)
+                } else if let n = mat.metalness.contents as? NSNumber, n.floatValue > 0.28 {
+                    mat.metalness.contents = NSNumber(value: 0.22)
+                }
+                if mat.roughness.contents == nil {
+                    mat.roughness.contents = NSNumber(value: 0.55)
+                }
+                if let diff = mat.diffuse.contents {
+                    mat.emission.contents = diff
+                    mat.emission.intensity = 0.12
+                } else {
+                    mat.emission.contents = nil
+                    mat.emission.intensity = 0
+                }
+                mat.multiply.contents = nil
+                return mat
+            }
+            geo.materials = copies
+        }
+    }
+
+    /// Category bit so cave prizes only see the soft shop lights (not the world sun).
+    static let shopPrizeLightCategory = 1 << 5
+
+    static func tagShopPrizeLighting(_ root: SCNNode) {
+        root.enumerateHierarchy { node, _ in
+            node.categoryBitMask = shopPrizeLightCategory
         }
     }
 
     /// True when the cave HUD punches a hole and the prize rides the camera.
     static func usesFloatingShopPrize(_ kind: CaveLootKind) -> Bool {
         switch kind {
-        case .nukeToken: true
-        case .zombiePack, .lemon: false
+        case .nukeToken, .peelPack, .lemon, .raspberryBrigade: true
+        case .zombiePack: false
         }
     }
 
