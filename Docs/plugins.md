@@ -6,7 +6,7 @@ Banana loads optional feature packages through `AppPlugins`. The messenger stays
 
 1. Conform to `AppPlugin` (metadata, activate / deactivate, menu items).
 2. Use `PluginHost` for Friends panels, **host-presented windows**, messaging bridges, and namespaced prefs (`plugin.<id>.*`).
-3. Optionally implement `PluginContentControlling` so Classic / Current appearance rebuilds with the app.
+3. Optionally implement `PluginContentControlling` so chrome rebuilds with the host.
 
 Plugins never create their own window chrome. They may:
 
@@ -21,7 +21,7 @@ Register compile-time plugins in `BuiltInPlugins.make()` and link the package fr
 
 | Plugin | Package | Menu |
 |---|---|---|
-| BananaChat | (app) | BananaApps → BananaChat → Show BananaChat (⇧⌘C); Friends actions live under BananaApps → BananaChat → Friends |
+| BananaChat | (app) | BananaApps → BananaChat → Show BananaChat (⇧⌘C); self actions (picture/status/page) live under BananaApps → BananaChat; Friends actions under BananaApps → BananaChat → Friends |
 | BananaPlayer | `FolderMusicPlayer` | BananaApps → BananaPlayer (⇧⌘M) toggles the stacked panel |
 | BananaPublic | `ProfilePages` | BananaApps → BananaPublic… (⇧⌘P); open state restored after sign-in |
 | BananaTime | `BananaTime` | BananaApps → BananaTime (⇧⌘T) toggles the square clock window (signed-in only; open state restored after sign-in) |
@@ -29,14 +29,14 @@ Register compile-time plugins in `BuiltInPlugins.make()` and link the package fr
 | Banana Blaster | `BananaBlaster` | BananaApps → Banana Blaster (⇧⌘B) opens Battlezone-98 Instant Action (signed-in only; window restore is title-only — Meshy meshes load when Instant Action starts) |
 | BananaWars | `BananaWars` | BananaApps → BananaWars (⇧⌘R) toggles the produce-trading window (signed-in only; open state restored after sign-in) |
 | BananaSky | `BananaSky` | BananaApps → BananaSky (⇧⌘W) toggles a zip-code forecast window (signed-in only; open state restored after sign-in) |
-| BananaDark | `BananaDark` | BananaApps → BananaDark (⇧⌘D) toggles After Dark-style CSS screensavers (signed-in only; open state restored after sign-in; `plugin.bananadark.*`) |
+| BananaDark | `BananaDark` | BananaApps → BananaDark (⇧⌘D) toggles After Dark-style CSS screensavers (signed-in only; Modules picks active savers; open state restored after sign-in; `plugin.bananadark.*`) |
 | BananaJam | `BananaJam` | BananaApps → BananaJam (⇧⌘J) toggles the groovebox window (signed-in only; open state restored after sign-in) |
 | BananaBrowse | `BananaBoat` | BananaApps → BananaBrowse 2.2 (⇧⌘N) toggles the HTML browser window |
 | BananaPeel | `BananaPeel` | BananaApps → BananaPeel (⇧⌘E) toggles a Mac OS 9 Control Strip (Friends + other plugins; hides when the app is inactive; `plugin.bananapeel.*`) |
 
 ### BananaPublic (edit vs view)
 
-- **Viewing** friend (or your own) profile pages is **core app** behavior — BananaApps → BananaChat → Friends → View My Page… / View Profile…, buddy context menu, self-bar. Always available when signed in; does not require the plugin.
+- **Viewing** friend (or your own) profile pages is **core app** behavior — BananaApps → BananaChat → View My Page… / Friends → View Profile…, buddy context menu, self-bar. Always available when signed in; does not require the plugin.
 - **Editing / previewing / saving** your page is the **BananaPublic** plugin. Deactivate it and the menu item disappears; pages remain readable because data lives on XMPP (open PEP + vCard).
 - Editor layout matches the Figma: left two-thirds live page preview, right third Chicago form. ≡ opens **Page Source** with a small CSS prefill (body / headline font / body font) plus `#extra` HTML; unmodified starter is not published. Apply refreshes the preview; BananaPublic Save publishes.
 
@@ -44,21 +44,23 @@ The MP3 player shuffles audio from a chosen folder (mp3, m4a, aac, wav, aiff). F
 
 BananaTime is a square, scalable desk clock: Braun-inspired analog face or charcoal/red Digital-7 LED mode. Timezone and digital/analog mode persist under `plugin.bananatime.*`.
 
-BananaScope is a Metal demoscene visualizer (plasma, fire, tunnels, fractals, and friends). Double-click cycles four palettes per effect; a compact select in the bottom-right switches effects. Optional **Sync to music** drives every effect from BananaPlayer’s live spectrum, waveform, and beats through `AudioSpectrumBus` (`plugin.bananascope.*`; older `plugin.bananasplit.*` keys are copied across on launch).
+BananaScope is a dual-engine visualizer: **Metal** demoscene effects (plasma, fire, fractals, copper bars, …) plus **MilkDrop** via [libprojectM](https://github.com/projectM-visualizer/projectm) (LGPL-2.1). **Presets…** lists Metal effects plus a curated MilkDrop keeper set (`Resources/MilkDrop/keepers.json`). Set `BananaScopeController.presetsEditorEnabled = true` to open the full culled CotC editor (Keep checkboxes + Submit → Application Support). MilkDrop files download on demand into Application Support. Double-click cycles Metal palettes, or reopens the preset browser on MilkDrop. Optional **Sync to music** feeds BananaPlayer audio through `AudioSpectrumBus` (FFT bands + PCM ring for projectM). Classic (pixelated) applies to Metal only. Credits: `Resources/MilkDrop/CREDITS.md`. Keys: `plugin.bananascope.*` (older `plugin.bananasplit.*` keys are copied on launch).
 
 Banana Blaster is a SceneKit Battlezone-98 Instant Action toy: drive the Meshy banana tank, assault the enemy recycler across foggy terrain, chase or cockpit camera (`plugin.bananablaster.*`).
+
+BananaBrowse is the HTML browser window (BananaBoat package).
 
 BananaPeel is a Mac OS 9 Control Strip: BananaApps → BananaPeel (⇧⌘E) shows it only when `Resources/strip.png` is present (exact PNG pixel size, left-pinned). **Calibrate BananaPeel** appears in that menu only while `tom` is signed in and opens a full-screen hotspot editor; **P** copies Swift layout for pasting into `ControlStripLayout`. See `FACEPLATE.md` (`plugin.bananapeel.*`).
 
 BananaSky looks up a US zip (Zippopotam, no key) and Open-Meteo (no key): current temperature, feels-like, sun or night, clouds, precip, rain, showers, snow, humidity, wind, sunrise and sunset, plus a 7-day high/low, precip total, and chance. The window is a fixed 520×248: current sky beside the GIF, seven days in a row underneath. Replace the 4:3 placeholder GIFs (160×120) in `Packages/BananaSky/Sources/BananaSky/Resources` (`clear.gif`, `partly-cloudy.gif`, `cloudy.gif`, `fog.gif`, `rain.gif`, `snow.gif`, `storm.gif`, `unknown.gif`). The last zip and forecast are cached under `plugin.bananasky.*` and shown again the next time the window opens. While the window is open, that zip refreshes quietly every hour; opening it later also refreshes when the cache is older than an hour.
 
-BananaDark vendors [Bryan Braun’s after-dark-css](https://github.com/bryanbraun/after-dark-css) (`all/`, `img/`, `fonts/`) and plays it full screen in a WKWebView. Opens on Flying Toasters; ← / → cycle scenes; Esc returns to a small BananaDark launcher (“Only you can save your screen.”). Credits name Bryan Braun and Berkeley Systems. Tree: `Packages/BananaDark/Sources/BananaDark/after-dark/`.
+BananaDark vendors [Bryan Braun’s after-dark-css](https://github.com/bryanbraun/after-dark-css) (`all/`, `img/`, `fonts/`) and plays it full screen in a WKWebView. Opens on the first active module; ← / → cycle active scenes; Esc returns to a small BananaDark launcher (“Only you can save your screen.”). **Modules** toggles which savers are in the rotation (at least one must stay on; `plugin.bananadark.enabledScenes`). Credits name Bryan Braun and Berkeley Systems. Tree: `Packages/BananaDark/Sources/BananaDark/after-dark/`.
 
 BananaWars is a Dopewars-style 31-day produce run: markets re-roll prices each Jet; classic events include bottomed-out / all-time-high / flooded / health-inspection busts, found crates/cash, street muggings, tip-offs, and Company callbacks. Heat is vegans (Listen / Run / Bribe — no guns). The Banana Stand is safe. Frozen bananas float in markets and lock at $9,999 only at the Banana Stand (~1/6 Jets). The Stand also puts Gob's suit on the buy/sell list ($3,000 coffee → $4,000 elevator → $5,000 bathroom → $6,300…; buy or sell at that visit's quote price) and slips ~$1,200 of random produce into your cooler. H>elp sits on the left (produce guide + rules). Copy: `Packages/BananaWars/Sources/BananaWars/Resources/Copy.json`. Keys: B/S/D/J/P/H/N. Save: `plugin.bananawars.*`.
 
 ## Audio bus
 
-`AudioSpectrumBus.shared` is a lock-protected snapshot any plugin may poll. BananaPlayer publishes 16 FFT bands, a 256-sample waveform, loudness, and `isPlaying` from its pre-FX tap. Visualizers should fall back to free-running animation when `isPlaying` is false.
+`AudioSpectrumBus.shared` is a lock-protected snapshot any plugin may poll. BananaPlayer publishes 16 FFT bands, a 256-sample waveform, loudness, `isPlaying`, and a mono PCM ring (`appendPCM` / `drainPCM`) from its pre-FX tap. Visualizers should fall back to free-running animation when `isPlaying` is false.
 
 ## Adding a plugin
 

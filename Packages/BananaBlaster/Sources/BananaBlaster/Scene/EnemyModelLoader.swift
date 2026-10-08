@@ -48,6 +48,20 @@ enum EnemyModelLoader {
         loadNamed("bananaPalace")
     }
 
+    /// Scrap-yard Bag Bros hover craft.
+    static func loadBagBros() -> SCNNode? {
+        loadNamed("bagBros")
+    }
+
+    /// Enemy pad Citadel of Forbidden (replaces Funky Parliament base on pads).
+    static func loadCitadelOfForbidden() -> SCNNode? {
+        loadNamed("citadelOfForbidden")
+    }
+
+    static func loadScrapCraft(_ craft: ScrapCraftKind) -> SCNNode? {
+        loadNamed(craft.resourceName)
+    }
+
     /// Warm the Meshy hulls used by Instant Action so the first frame isn't a hitch.
     static func preloadCommon() {
         _ = loadFruit(.apple)
@@ -56,7 +70,9 @@ enum EnemyModelLoader {
         _ = loadFruit(.strawberry)
         _ = loadFruit(.raspberry)
         _ = loadFruit(.lemon)
+        _ = loadBagBros()
         _ = loadBase()
+        _ = loadCitadelOfForbidden()
         _ = loadBananaPalace()
         _ = loadCannon()
         _ = loadDiscoCannon()
@@ -64,12 +80,13 @@ enum EnemyModelLoader {
         _ = loadSkySentinel()
     }
 
-    /// True once apple + orange + grape + base + cannon templates are parsed (or failed) this process.
+    /// True once apple + orange + grape + citadel + cannon templates are parsed (or failed) this process.
     static var hasCommonTemplates: Bool {
         (templates["apple"] != nil || failed.contains("apple"))
             && (templates["orange"] != nil || failed.contains("orange"))
             && (templates["grape"] != nil || failed.contains("grape"))
-            && (templates["base"] != nil || failed.contains("base"))
+            && (templates["citadelOfForbidden"] != nil || failed.contains("citadelOfForbidden")
+                || templates["base"] != nil || failed.contains("base"))
             && (templates["cannon"] != nil || failed.contains("cannon"))
             && (templates["discoCannon"] != nil || failed.contains("discoCannon"))
     }
@@ -140,6 +157,9 @@ enum EnemyModelLoader {
         case "citrusSkyCruiser":
             // Sky cruiser — same barrel-along-X / nose +Z convention.
             content.eulerAngles.y = .pi / 2
+        case "bagBros":
+            // Meshy rocketeer — barrel along longest axis; +90° aims nose +Z.
+            content.eulerAngles.y = .pi / 2
         case "cannon":
             // Rosechrome barrel along longest axis — +90° aims muzzle +Z.
             content.eulerAngles.y = .pi / 2
@@ -164,13 +184,13 @@ enum EnemyModelLoader {
                 let metal: Float
                 let rough: Float
                 switch name {
-                case "cannon", "discoCannon", "base", "concreteSentinel", "skySentinel", "bananaPalace",
-                     "citrusSkyCruiser":
+                case "cannon", "discoCannon", "base", "citadelOfForbidden", "concreteSentinel",
+                     "skySentinel", "bananaPalace", "citrusSkyCruiser":
                     metal = 0.12
                     rough = 0.42
                 default:
                     metal = 0.08
-                    rough = 0.55
+                    rough = 0.52
                 }
                 if mat.metalness.contents == nil {
                     mat.metalness.contents = NSNumber(value: metal)
@@ -181,8 +201,19 @@ enum EnemyModelLoader {
                 if mat.roughness.contents == nil {
                     mat.roughness.contents = NSNumber(value: rough)
                 }
-                // Tiny baked lift so textured chrome still reads in dim horizon light.
-                if mat.emission.contents == nil, let diff = mat.diffuse.contents {
+                let isFruitHull = [
+                    "apple", "orange", "grape", "strawberry", "raspberry",
+                    "citrusSkyCruiser", "pear", "watermelon", "banana", "bagBros",
+                ].contains(name)
+                if isFruitHull {
+                    // Punch Meshy fruit albedo — studio textures go muddy under lunar key light.
+                    mat.diffuse.intensity = CGFloat(MissionConfig.fruitHullDiffuseBoost)
+                    if let diff = mat.diffuse.contents {
+                        mat.emission.contents = diff
+                        mat.emission.intensity = CGFloat(MissionConfig.fruitHullEmission)
+                    }
+                } else if mat.emission.contents == nil, let diff = mat.diffuse.contents {
+                    // Tiny baked lift so textured chrome still reads in dim horizon light.
                     mat.emission.contents = diff
                     mat.emission.intensity = 0.12
                 }
@@ -201,11 +232,15 @@ enum EnemyModelLoader {
         let targetLen: Float
         switch name {
         case "base": targetLen = 16
+        // Same fitted length as Banana Palace — pad scale is applied in BaseBuilder.
+        case "citadelOfForbidden": targetLen = 44
         case "skySentinel": targetLen = 38
         case "bananaPalace": targetLen = 44
         case "cannon", "concreteSentinel": targetLen = 6.8
         case "discoCannon": targetLen = 8.5
         case "citrusSkyCruiser": targetLen = 2.55
+        // Match banana tank hull length (TankLoader.bananaBlasterTargetLen).
+        case "bagBros": targetLen = 8.2
         default: targetLen = 2.2
         }
         if longest > 0.01 {
@@ -218,7 +253,7 @@ enum EnemyModelLoader {
 
         let root = SCNNode()
         switch name {
-        case "base", "skySentinel", "bananaPalace": root.name = "recycler"
+        case "base", "citadelOfForbidden", "skySentinel", "bananaPalace": root.name = "recycler"
         case "cannon", "discoCannon", "concreteSentinel": root.name = "tower"
         default: root.name = "target"
         }
@@ -239,6 +274,8 @@ extension FruitKind {
         case .watermelon: "watermelon"
         case .banana: "banana"
         case .grape: "grape"
+        case .bagBros: "bagBros"
+        case .mothership: "base"
         }
     }
 
@@ -253,6 +290,8 @@ extension FruitKind {
         case .watermelon: "MELON HEAVY"
         case .banana: "BANANA SCOUT"
         case .grape: "GRAPE LOBBER"
+        case .bagBros: "THE BAG BROS"
+        case .mothership: "MOTHERSHIP"
         }
     }
 }

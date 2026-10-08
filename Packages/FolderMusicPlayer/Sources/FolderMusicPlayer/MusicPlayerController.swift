@@ -111,6 +111,9 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
     /// Host should re-fit Friends when playlist / FX height changes.
     public var onLayoutInvalidated: (() -> Void)?
 
+    /// Launch BananaScope (or bring it forward).
+    public var onLaunchVisualizer: (() -> Void)?
+
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
         self.defaults = defaults
@@ -226,8 +229,12 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         fxButton.target = self
         fxButton.action = #selector(toggleFX)
 
+        let visualizer = makeIconButton(symbol: "eye.fill", tooltip: "Visualizer", classic: classic)
+        visualizer.target = self
+        visualizer.action = #selector(launchVisualizer)
+
         let transport = buttonRow(
-            [playButton, next, stop, shuffleButton, playlistButton, fxButton, folderButton],
+            [playButton, next, stop, shuffleButton, playlistButton, fxButton, visualizer, folderButton],
             classic: classic
         )
 
@@ -501,6 +508,10 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         fxVisible = fxButton.state == .on
         defaults.set(fxVisible, forKey: "fxVisible")
         rebuild(invalidateHostLayout: true)
+    }
+
+    @objc private func launchVisualizer() {
+        onLaunchVisualizer?()
     }
 
     private func makeFXPanel(classic: Bool) -> NSView {

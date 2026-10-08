@@ -544,6 +544,7 @@ final class MusicPlayback {
         bandsStorage = levels
         bandLock.unlock()
 
+        AudioSpectrumBus.shared.appendPCM(mono)
         AudioSpectrumBus.shared.publish(
             AudioSpectrumFrame(
                 bands: levels,

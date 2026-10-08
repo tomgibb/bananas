@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <title>Bouncing Ball Screensaver | After Dark in CSS</title>
-  <meta name="description" content="Nostalgic for the 1990s Bouncing Ball screensaver? See the classic After Dark version rebuilt using modern CSS.">
+  <meta name="description" content="Nostalgic for the 1990s Bouncing Ball screensaver? See the classic After Dark version rebuilt using modern CSS — with bananas.">
   <link rel="shortcut icon" href="../img/favicon.png" />
   <link rel="stylesheet" href="base.css" />
   <style>
@@ -13,51 +13,67 @@
    * http://www.cssnewbie.com/pure-css-bouncing-ball
    */
 
-  /* ball styling */
-  b {
+  .banana {
     display: block;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background-color: white;
+    width: 64px;
+    height: 64px;
     position: absolute;
-    /* ball animation */
-    -webkit-animation: moveX 3.4s linear 0s infinite alternate, moveY 3s linear 0s infinite alternate;
-    -moz-animation: moveX 3.4s linear 0s infinite alternate, moveY 3s linear 0s infinite alternate;
-    -o-animation: moveX 3.4s linear 0s infinite alternate, moveY 3s linear 0s infinite alternate;
-    animation: moveX 3.4s linear 0s infinite alternate, moveY 3s linear 0s infinite alternate ;
+    background-repeat: no-repeat;
+    background-size: 64px 64px;
   }
 
-  /* animation keyframes */
-  @-webkit-keyframes moveX {
-    /* screen width - width of ball */
-    from { left: calc(100% - 40px); } to { left: 0; }
+  .b0 {
+    background-image: url("../img/bananas/banana0.png");
+    animation: moveX0 3.4s linear 0s infinite alternate,
+               moveY0 2.7s linear 0s infinite alternate;
   }
-  @-moz-keyframes moveX {
-    from { left: calc(100% - 40px); } to { left: 0; }
+  .b1 {
+    background-image: url("../img/bananas/banana1.png");
+    animation: moveX1 4.1s linear 0s infinite alternate,
+               moveY1 3.3s linear 0.4s infinite alternate;
   }
-  @-o-keyframes moveX {
-    from { left: calc(100% - 40px); } to { left: 0; }
+  .b2 {
+    background-image: url("../img/bananas/banana2.png");
+    animation: moveX2 2.8s linear 0.2s infinite alternate,
+               moveY2 3.9s linear 0s infinite alternate;
   }
-  @keyframes moveX {
-    from { left: calc(100% - 40px); } to { left: 0; }
+  .b4 {
+    background-image: url("../img/bananas/banana4.png");
+    animation: moveX4 5.0s linear 0.6s infinite alternate,
+               moveY4 3.1s linear 0.3s infinite alternate;
   }
-  @-webkit-keyframes moveY {
-    from { top: 0; } to { top: calc(100% - 40px); }
+
+  @keyframes moveX0 {
+    from { left: 0; } to { left: calc(100% - 64px); }
   }
-  @-moz-keyframes moveY {
-    from { top: 0; } to { top: calc(100% - 40px); }
+  @keyframes moveY0 {
+    from { top: 0; } to { top: calc(100% - 64px); }
   }
-  @-o-keyframes moveY {
-    from { top: 0; } to { top: calc(100% - 40px); }
+  @keyframes moveX1 {
+    from { left: calc(100% - 64px); } to { left: 0; }
   }
-  @keyframes moveY {
-    from { top: 0; } to { top: calc(100% - 40px); }
+  @keyframes moveY1 {
+    from { top: calc(100% - 64px); } to { top: 0; }
+  }
+  @keyframes moveX2 {
+    from { left: 20%; } to { left: calc(100% - 64px); }
+  }
+  @keyframes moveY2 {
+    from { top: calc(100% - 64px); } to { top: 0; }
+  }
+  @keyframes moveX4 {
+    from { left: calc(100% - 64px); } to { left: 0; }
+  }
+  @keyframes moveY4 {
+    from { top: 15%; } to { top: calc(100% - 64px); }
   }
   </style>
 </head>
 <body>
   <h1 class="visuallyhidden">Bouncing Ball Screensaver - After Dark in CSS</h1>
-  <b></b>
+  <div class="banana b0"></div>
+  <div class="banana b1"></div>
+  <div class="banana b2"></div>
+  <div class="banana b4"></div>
 </body>
 </html>

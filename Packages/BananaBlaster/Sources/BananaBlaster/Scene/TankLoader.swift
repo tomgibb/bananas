@@ -74,6 +74,7 @@ enum TankLoader {
     static func loadBananaTank() throws -> SCNNode {
         if let template {
             let clone = template.clone()
+            brightenPeelMaterials(on: clone)
             ensureHoverShadow(on: clone)
             return clone
         }
@@ -192,6 +193,8 @@ enum TankLoader {
 
     /// Keep peel readable outdoors — Meshy chrome metalness goes black without IBL.
     private static func brightenPeelMaterials(on root: SCNNode) {
+        let peelEmit = CGFloat(MissionConfig.tankPeelEmission)
+        let diffuseBoost = CGFloat(MissionConfig.tankPeelDiffuseBoost)
         root.enumerateHierarchy { node, _ in
             guard let mats = node.geometry?.materials else { return }
             for mat in mats {
@@ -199,13 +202,15 @@ enum TankLoader {
                 mat.fillMode = .fill
                 mat.isDoubleSided = true
                 mat.metalness.contents = NSNumber(value: 0.08)
-                mat.roughness.contents = NSNumber(value: 0.62)
+                mat.roughness.contents = NSNumber(value: 0.55)
                 if mat.diffuse.contents == nil {
                     mat.diffuse.contents = NSColor(calibratedRed: 1, green: 0.85, blue: 0.2, alpha: 1)
                 }
-                if mat.emission.contents == nil, let diff = mat.diffuse.contents {
+                mat.diffuse.intensity = diffuseBoost
+                // Always re-apply — cached templates kept the old hotter emission.
+                if let diff = mat.diffuse.contents {
                     mat.emission.contents = diff
-                    mat.emission.intensity = 0.14
+                    mat.emission.intensity = peelEmit
                 }
             }
         }

@@ -26,6 +26,7 @@
 		A10000000000000000000090 /* BananaPeel in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000091 /* BananaPeel */; };
 		A10000000000000000000092 /* BananaSky in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000093 /* BananaSky */; };
 		A100000000000000000000A0 /* BananaDark in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000A1 /* BananaDark */; };
+		A100000000000000000000B0 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000B2 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -73,6 +74,7 @@
 				A10000000000000000000090 /* BananaPeel in Frameworks */,
 				A10000000000000000000092 /* BananaSky in Frameworks */,
 				A100000000000000000000A0 /* BananaDark in Frameworks */,
+				A100000000000000000000B0 /* Sparkle in Frameworks */,
 			);
 		};
 		A10000000000000000000007 /* Frameworks */ = {
@@ -120,6 +122,7 @@
 				A1000000000000000000000C /* Sources */,
 				A10000000000000000000006 /* Frameworks */,
 				A1000000000000000000000E /* Resources */,
+				A100000000000000000000C0 /* Embed ProjectM Dylibs */,
 				A10000000000000000000010 /* Strip Finder Detritus */,
 			);
 			buildRules = (
@@ -146,6 +149,7 @@
 				A10000000000000000000091 /* BananaPeel */,
 				A10000000000000000000093 /* BananaSky */,
 				A100000000000000000000A1 /* BananaDark */,
+				A100000000000000000000B2 /* Sparkle */,
 			);
 			productName = Banana;
 			productReference = A10000000000000000000002 /* Bananas.app */;
@@ -242,6 +246,7 @@
 				A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */,
 				A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */,
 				A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */,
+				A100000000000000000000B1 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = A10000000000000000000009 /* Products */;
@@ -274,6 +279,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		A100000000000000000000C0 /* Embed ProjectM Dylibs */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			name = "Embed ProjectM Dylibs";
+			shellPath = /bin/sh;
+			shellScript = (
+				"SRC=\"${SRCROOT}/Frameworks\"",
+				"DST=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"",
+				"mkdir -p \"$DST\"",
+				"if [ -d \"$SRC\" ]; then",
+				"  cp -f \"$SRC\"/libprojectM-4*.dylib \"$DST\"/ 2>/dev/null || true",
+				"  # Resolve versioned names for @rpath lookup",
+				"  cd \"$DST\"",
+				"  ln -sfn libprojectM-4.4.1.7.dylib libprojectM-4.4.dylib",
+				"  ln -sfn libprojectM-4.4.dylib libprojectM-4.dylib",
+				"  ln -sfn libprojectM-4-playlist.4.1.7.dylib libprojectM-4-playlist.4.dylib",
+				"  ln -sfn libprojectM-4-playlist.4.dylib libprojectM-4-playlist.dylib",
+				"fi",
+				"",
+			);
+		};
 		A10000000000000000000010 /* Strip Finder Detritus */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -637,6 +663,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A100000000000000000000B1 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.9.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000030 /* ClassicUI */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -732,6 +769,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */;
 			productName = BananaDark;
+		};
+		A100000000000000000000B2 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000B1 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -6,10 +6,17 @@ import ChatPersistence
 import ChatXMPP
 import ClassicUI
 import ProfilePages
+import Sparkle
 import UniformTypeIdentifiers
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var appearance: Appearance = AppPreferences.appearance
+    private let updaterController = SPUStandardUpdaterController(
+        startingUpdater: true,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
+
+    private let appearance: Appearance = .classic
     private var messaging: MessagingClient = XMPPMessagingClient(endpoint: .production)
     private let store: MessageStore = (try? SQLiteMessageStore.applicationDefault()) ?? EphemeralMessageStore()
     private var buddies: [Buddy] = []
@@ -56,11 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Separate windows by default. Current can still Show Tab Bar; Classic cannot.
         NSWindow.allowsAutomaticWindowTabbing = false
-        NSApp.mainMenu = MainMenuBuilder.build(target: self)
-        MainMenuBuilder.syncAppearance(appearance)
-        MainMenuBuilder.syncStatusMessages(showsStatusMessages)
-        MainMenuBuilder.syncOfflineFriends(showsOfflineFriends)
-        MainMenuBuilder.syncUsernames(showsUsernames)
+        AppPreferences.appearance = .classic
+        NSApp.mainMenu = MainMenuBuilder.build(target: self, updaterController: updaterController)
         startPlugins()
     }
 
@@ -202,14 +206,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] username in
             self?.openConversation(for: username)
         }
-    }
-
-    @objc func chooseCurrentAppearance(_ sender: Any?) {
-        setAppearance(.current)
-    }
-
-    @objc func chooseClassicAppearance(_ sender: Any?) {
-        setAppearance(.classic)
     }
 
     @objc func toggleStatusMessages(_ sender: Any?) {
@@ -392,35 +388,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private func setAppearance(_ appearance: Appearance) {
-        self.appearance = appearance
-        AppPreferences.appearance = appearance
-        MainMenuBuilder.syncAppearance(appearance)
-        buddyList?.applyAppearance(appearance)
-        buddyListWindow?.applyAppearance(appearance)
-        account?.applyAppearance(appearance)
-        accountWindow?.applyAppearance(appearance)
-        errorLog?.applyAppearance(appearance)
-        errorLogWindow?.applyAppearance(appearance)
-        addFriend?.applyAppearance(appearance)
-        addFriendWindow?.applyAppearance(appearance)
-        status?.applyAppearance(appearance)
-        statusWindow?.applyAppearance(appearance)
-        away?.applyAppearance(appearance)
-        awayWindow?.applyAppearance(appearance)
-        invite?.applyAppearance(appearance)
-        inviteWindow?.applyAppearance(appearance)
-        for open in conversations.values {
-            open.content.applyAppearance(appearance)
-            open.window.applyAppearance(appearance)
-        }
-        for window in profileWindows.values {
-            window.applyAppearance(appearance)
-        }
-        pluginHost.applyAppearance(appearance)
-        pluginRegistry.appearanceDidChange(appearance)
-    }
-
     private func startPlugins() {
         pluginHost.appearanceProvider = { [weak self] in
             self?.appearance ?? .classic
@@ -527,6 +494,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             leadingItems: [MainMenuBuilder.makeBananaChatMenuItem(target: self)],
             sections: pluginRegistry.menuSections(),
             into: mainMenu
+        )
+        MainMenuBuilder.syncListOptions(
+            offline: showsOfflineFriends,
+            usernames: showsUsernames,
+            status: showsStatusMessages
         )
     }
 
@@ -902,16 +874,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusWindow.window?.makeKeyAndOrderFront(nil)
             return
         }
-        let content = StatusController(appearance: appearance)
-        content.onChoose = { [weak self] presence in
-            Task { await self?.setPresence(presence) }
+        let content = StatusController(appearance: appearance, message: AppPreferences.awayMessage)
+        content.onChoose = { [weak self] presence, message in
+            Task { await self?.setPresence(presence, statusText: message) }
+        }
+        content.onSaveMessage = { [weak self] text in
+            Task { await self?.saveAwayMessage(text) }
         }
         let window = AppWindowController(
             title: "My Status",
             content: content.view,
             appearance: appearance,
-            contentSize: NSSize(width: 260, height: 180),
-            minSize: NSSize(width: 220, height: 160)
+            contentSize: NSSize(width: 300, height: 280),
+            minSize: NSSize(width: 260, height: 240)
         )
         window.onDidClose = { [weak self] in
             self?.statusWindow = nil
@@ -1129,10 +1104,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func setPresence(_ presence: Presence) async {
+    private func setPresence(_ presence: Presence, statusText: String? = nil) async {
         autoIdleActive = false
         messageIdleTimer?.invalidate()
-        let status = AppPreferences.awayMessage
+        if let statusText {
+            AppPreferences.awayMessage = statusText
+        }
+        let status = statusText ?? AppPreferences.awayMessage
         do {
             try await messaging.setPresence(presence, statusText: status)
             AppPreferences.lastPresence = presence
@@ -1158,6 +1136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppPreferences.lastPresence = presence
             await MainActor.run {
                 awayWindow?.window?.close()
+                statusWindow?.window?.close()
                 refreshSelfBar()
             }
         } catch {
@@ -1199,7 +1178,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
              #selector(viewMyPage(_:)),
              #selector(viewFriendProfile(_:)),
              #selector(showHistory(_:)),
-             #selector(signOut(_:)):
+             #selector(signOut(_:)),
+             #selector(toggleOfflineFriends(_:)),
+             #selector(toggleUsernames(_:)),
+             #selector(toggleStatusMessages(_:)):
             return signedIn
         default:
             return true

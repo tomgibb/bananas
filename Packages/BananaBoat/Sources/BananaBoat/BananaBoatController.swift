@@ -74,6 +74,8 @@ public final class BananaBoatController: NSViewController, PluginContentControll
         super.viewDidLoad()
         bookmarkList = bookmarks.load()
         rebuild()
+        // Wiby surprise page meta-refreshes to a random indie site each request.
+        loadAddress("https://wiby.me/surprise/")
     }
 
     public override func viewWillAppear() {

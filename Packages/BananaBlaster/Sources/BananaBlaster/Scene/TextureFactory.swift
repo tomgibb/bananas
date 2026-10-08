@@ -1,39 +1,158 @@
 import AppKit
 import CoreGraphics
+import Foundation
 
 enum TextureFactory {
-    /// Lunar regolith — cool gray dust with crater grit, ~10% darker than a mid Moon albedo.
+    /// Drop-in albedo names (first match wins). Replace the file, restart Instant Action.
+    private static let lunarAlbedoNames = ["lunarRegolith", "terrain", "dirt"]
+    private static let lunarAlbedoExtensions = ["jpg", "jpeg", "png", "tif", "tiff"]
+
+    /// `~/Library/Application Support/Bananas/BananaBlaster/Terrain/`
+    /// Swap `lunarRegolith.jpg` (or .png/.tif) there — no rebuild needed.
+    static var lunarTerrainOverrideDirectory: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base
+            .appendingPathComponent("Bananas", isDirectory: true)
+            .appendingPathComponent("BananaBlaster", isDirectory: true)
+            .appendingPathComponent("Terrain", isDirectory: true)
+    }
+
+    /// Seamless lunar crater albedo: override folder → bundle → procedural.
+    static func lunarAlbedo() -> Any {
+        if let url = resolveLunarAlbedoURL() {
+            NSLog("BananaBlaster: terrain albedo ← %@", url.path)
+            return url
+        }
+        NSLog(
+            "BananaBlaster: no lunar albedo — put lunarRegolith.jpg in %@",
+            lunarTerrainOverrideDirectory.path
+        )
+        return dirt()
+    }
+
+    /// Aspect (width/height) of the active lunar tile — keeps UVs from stretching.
+    static var lunarAlbedoAspect: Float {
+        if let url = resolveLunarAlbedoURL(), let img = NSImage(contentsOf: url) {
+            let s = img.size
+            if s.height > 0 { return Float(s.width / s.height) }
+        }
+        return 1024 / 642
+    }
+
+    /// Prefer Application Support override; seed it from the bundle once if empty.
+    private static func resolveLunarAlbedoURL() -> URL? {
+        let fm = FileManager.default
+        let dir = lunarTerrainOverrideDirectory
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        if let override = firstImage(in: dir) {
+            return override
+        }
+
+        // First run / empty folder — copy bundled default so the drop folder is obvious.
+        if let bundled = bundledLunarAlbedoURL() {
+            let dest = dir.appendingPathComponent(bundled.lastPathComponent)
+            if !fm.fileExists(atPath: dest.path) {
+                try? fm.copyItem(at: bundled, to: dest)
+            }
+            if fm.fileExists(atPath: dest.path) {
+                return dest
+            }
+            return bundled
+        }
+        return firstImage(in: dir)
+    }
+
+    private static func bundledLunarAlbedoURL() -> URL? {
+        for name in lunarAlbedoNames {
+            for ext in lunarAlbedoExtensions {
+                if let url =
+                    Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Terrain")
+                    ?? Bundle.module.url(forResource: name, withExtension: ext)
+                {
+                    return url
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func firstImage(in directory: URL) -> URL? {
+        let fm = FileManager.default
+        // Prefer canonical names, then any supported image in the folder.
+        for name in lunarAlbedoNames {
+            for ext in lunarAlbedoExtensions {
+                let url = directory.appendingPathComponent("\(name).\(ext)")
+                if fm.fileExists(atPath: url.path) { return url }
+            }
+        }
+        guard let items = try? fm.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+        let exts = Set(lunarAlbedoExtensions)
+        return items.first { exts.contains($0.pathExtension.lowercased()) }
+    }
+
+    /// Procedural lunar dust fallback / boulder grit.
+    /// Darkness is `MissionConfig.terrainDirtMult` (lower = darker).
     static func dirt(size: Int = 512) -> NSImage {
-        pixels(size: size) { x, y, n in
+        let mult = max(0.05, MissionConfig.terrainDirtMult)
+        return pixels(size: size) { x, y, n in
             let nx = Float(x) / Float(n)
             let ny = Float(n - 1 - y) / Float(n)
             var v = fbm(nx * 8, ny * 8)
             v += fbm(nx * 28, ny * 28) * 0.35
             let rock = fbm(nx * 3 + 9, ny * 3 + 2)
             let mare = fbm(nx * 1.6 - 4, ny * 1.6 + 7)
-            // Mid Moon highland/mare gray, then pull 10% darker.
             var gray = 0.42 + v * 0.22 + rock * 0.10 - mare * 0.08
-            gray = max(0.08, min(0.72, gray)) * 0.90
+            gray = max(0.04, min(0.68, gray)) * mult
             // Slight cool cast like Apollo surface photos (not Mars dust).
             let r = gray * 0.98
             let g = gray * 0.96
-            let b = gray * 0.94 + 0.008
+            let b = gray * 0.94 + 0.005
             return (r, g, b)
         }
     }
 
-    static func stars(size: Int = 512) -> NSImage {
+    /// Near-black void with true single-pixel stars (no soft blobs).
+    /// Pair with nearest-neighbor sampling on the sky material so SceneKit doesn't blur them.
+    static func stars(size: Int = 2048) -> NSImage {
+        starsLayer(size: size, seed: 0, brightCut: 0.99972, dimCut: 0.99935, bright: 0.9, dim: 0.45, bg: 0.005)
+    }
+
+    /// Far / deep field — denser, dimmer pinpricks on near-black (opaque sky base).
+    static func starsFar(size: Int = 2048) -> NSImage {
+        starsLayer(size: size, seed: 11, brightCut: 0.99955, dimCut: 0.9989, bright: 0.42, dim: 0.18, bg: 0.005)
+    }
+
+    /// Near field — sparser, brighter stars on pure black for additive compositing.
+    static func starsNear(size: Int = 2048) -> NSImage {
+        starsLayer(size: size, seed: 29, brightCut: 0.99982, dimCut: 0.99955, bright: 1.0, dim: 0.55, bg: 0)
+    }
+
+    private static func starsLayer(
+        size: Int,
+        seed: Int,
+        brightCut: Float,
+        dimCut: Float,
+        bright: Float,
+        dim: Float,
+        bg: Float
+    ) -> NSImage {
         pixels(size: size) { x, y, n in
-            let h = hash(x &* 374_761 &+ y &* 668_265)
-            if h > 0.997 {
-                let s = 0.6 + hash(x &* 13 &+ y) * 0.4
-                return (s, s, s + 0.05)
+            let h = hash(x &* 374_761 &+ y &* 668_265 &+ seed &* 97_351)
+            if h > brightCut {
+                let s = bright * (0.85 + hash(x &* 13 &+ y &+ seed) * 0.15)
+                return (s, s, min(1, s + 0.05))
             }
-            if h > 0.993 {
-                let s = 0.25 + hash(y &* 7 &+ x) * 0.2
-                return (s * 0.8, s * 0.85, s)
+            if h > dimCut {
+                let s = dim * (0.7 + hash(y &* 7 &+ x &+ seed) * 0.3)
+                return (s * 0.72, s * 0.80, s)
             }
-            return (0.02, 0.03, 0.05)
+            return (bg, bg, bg * 1.1)
         }
     }
 

@@ -8,11 +8,11 @@ V1 system: **Mac app + one Prosody server.** Friends talk over a closed XMPP dom
 
 Open `Banana.xcworkspace` and run the **Bananas** scheme.
 
-Double-click a buddy to chat. View → Appearance switches Current and Classic on the same windows.
+Double-click a buddy to chat. Platinum Classic chrome throughout.
 
 | Scheme | What it is |
 |---|---|
-| **Bananas** | The app. Mock friends list, conversation windows, appearance switching |
+| **Bananas** | The app. Friends list, conversation windows, Classic chrome |
 | **ClassicUIShowcase** | Chrome lab for ClassicUI only |
 | **BeOSUIShowcase** | Chrome lab for BeOSUI only (not wired into the app) |
 

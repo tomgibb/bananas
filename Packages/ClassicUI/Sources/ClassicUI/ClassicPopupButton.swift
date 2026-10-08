@@ -55,13 +55,16 @@ public struct ClassicPopupItem: Equatable {
     /// When true, a checkmark is drawn in the menu list (multi-select style).
     public var isChecked: Bool
     public var icon: ClassicPopupIcon?
+    /// When non-empty, this row is a submenu parent (▸) and is not itself selectable.
+    public var children: [ClassicPopupItem]?
 
     public init(
         title: String,
         tag: Int,
         isEnabled: Bool = true,
         isChecked: Bool = false,
-        icon: ClassicPopupIcon? = nil
+        icon: ClassicPopupIcon? = nil,
+        children: [ClassicPopupItem]? = nil
     ) {
         self.title = title
         self.tag = tag
@@ -69,10 +72,15 @@ public struct ClassicPopupItem: Equatable {
         self.isEnabled = isEnabled
         self.isChecked = isChecked
         self.icon = icon
+        self.children = children
     }
 
     public static func separator(tag: Int = -1) -> ClassicPopupItem {
         ClassicPopupItem(separatorTag: tag)
+    }
+
+    public var hasChildren: Bool {
+        !(children ?? []).isEmpty
     }
 
     private init(separatorTag: Int) {
@@ -82,6 +90,7 @@ public struct ClassicPopupItem: Equatable {
         self.isEnabled = false
         self.isChecked = false
         self.icon = nil
+        self.children = nil
     }
 }
 
@@ -155,9 +164,23 @@ public final class ClassicPopupButton: NSControl {
 
     public var compactMenuRowHeight: CGFloat = 24
 
+    /// Called with `true` when the menu opens and `false` when it closes (pick or dismiss).
+    public var onMenuPresentationChange: ((Bool) -> Void)?
+
     public var selectedTitle: String {
         if let faceTitle, !faceTitle.isEmpty { return faceTitle }
-        return items.first(where: { !$0.isSeparator && $0.tag == selectedTag })?.title ?? ""
+        return Self.title(for: selectedTag, in: items) ?? ""
+    }
+
+    private static func title(for tag: Int, in items: [ClassicPopupItem]) -> String? {
+        for item in items where !item.isSeparator {
+            if let children = item.children, !children.isEmpty {
+                if let found = title(for: tag, in: children) { return found }
+            } else if item.tag == tag {
+                return item.title
+            }
+        }
+        return nil
     }
 
     private var showingMenu = false
@@ -209,18 +232,34 @@ public final class ClassicPopupButton: NSControl {
         ClassicPopupMenu.dismiss()
     }
 
+    /// Caps how wide the face grows for long titles (caller can still constrain further).
+    public var maxFaceWidth: CGFloat = 220 {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+
     public override var intrinsicContentSize: NSSize {
         let font = faceFont
         let textWidth = ceil((selectedTitle as NSString).size(withAttributes: [.font: font]).width)
         let iconExtra = selectedItem?.icon?.layoutWidth ?? 0
         let minWidth: CGFloat = isCompact ? 72 : 120
         let pad: CGFloat = isCompact ? 10 : 16
-        let width = max(minWidth, textWidth + iconExtra + arrowWell + pad)
+        let width = min(maxFaceWidth, max(minWidth, textWidth + iconExtra + arrowWell + pad))
         return NSSize(width: width, height: faceHeight)
     }
 
     private var selectedItem: ClassicPopupItem? {
-        items.first(where: { !$0.isSeparator && $0.tag == selectedTag })
+        Self.item(for: selectedTag, in: items)
+    }
+
+    private static func item(for tag: Int, in items: [ClassicPopupItem]) -> ClassicPopupItem? {
+        for item in items where !item.isSeparator {
+            if let children = item.children, !children.isEmpty {
+                if let found = Self.item(for: tag, in: children) { return found }
+            } else if item.tag == tag {
+                return item
+            }
+        }
+        return nil
     }
 
     public override var isFlipped: Bool { true }
@@ -317,12 +356,16 @@ public final class ClassicPopupButton: NSControl {
             if self.isCompact, self.compactTracking != 0 {
                 textAttrs[.kern] = self.compactTracking
             }
+            // Keep the label inside the face; never paint over the arrow well.
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: textRect).addClip()
             ClassicDrawing.drawPixelString(
                 self.selectedTitle,
                 at: origin,
                 attributes: textAttrs,
                 in: self
             )
+            NSGraphicsContext.restoreGraphicsState()
 
             // Black up / down triangles (Figma Atom / Dropdown chevrons).
             let midX = (arrowRect.minX + arrowRect.maxX) / 2
@@ -398,6 +441,7 @@ public final class ClassicPopupButton: NSControl {
         }
 
         showingMenu = true
+        onMenuPresentationChange?(true)
         ClassicPopupMenu.present(
             items: items,
             selectedTag: selectedTag,
@@ -409,22 +453,27 @@ public final class ClassicPopupButton: NSControl {
             minWidth: minWidth,
             onPick: { [weak self] tag in
                 guard let self else { return }
-                self.showingMenu = false
-                self.tracking = false
+                // `onDismiss` already ran from ClassicPopupMenu.pick (menu closed).
                 self.selectedTag = tag
                 self.sendAction(self.action, to: self.target)
                 self.needsDisplay = true
             },
             onDismiss: { [weak self] in
-                self?.showingMenu = false
-                self?.tracking = false
-                self?.needsDisplay = true
+                guard let self else { return }
+                let wasShowing = self.showingMenu
+                self.showingMenu = false
+                self.tracking = false
+                if wasShowing {
+                    self.onMenuPresentationChange?(false)
+                }
+                self.needsDisplay = true
             }
         )
         needsDisplay = true
     }
 
     private func dismissMenu() {
+        // `ClassicPopupMenu.dismiss` invokes onDismiss, which clears presentation state.
         ClassicPopupMenu.dismiss()
         showingMenu = false
         tracking = false
@@ -435,12 +484,17 @@ public final class ClassicPopupButton: NSControl {
 final class ClassicPopupMenuPanel: NSView {
     var onPick: ((Int) -> Void)?
     var onDismiss: (() -> Void)?
+    /// Called when hover moves onto a submenu parent; nil clears any open flyout.
+    var onSubmenuHover: ((Int?, NSRect) -> Void)?
 
     private let items: [ClassicPopupItem]
     private let selectedTag: Int
     private let menuFont: NSFont
     private let textTracking: CGFloat
     private let rowHeight: CGFloat
+    private let isCompact: Bool
+    private let contentHeight: CGFloat
+    private var scrollOffset: CGFloat = 0
     private var hoverIndex: Int?
 
     init(
@@ -448,6 +502,7 @@ final class ClassicPopupMenuPanel: NSView {
         selectedTag: Int,
         width: CGFloat,
         height: CGFloat,
+        contentHeight: CGFloat,
         isCompact: Bool,
         font: NSFont,
         tracking: CGFloat,
@@ -458,9 +513,11 @@ final class ClassicPopupMenuPanel: NSView {
         self.menuFont = font
         self.textTracking = tracking
         self.rowHeight = rowHeight
-        _ = isCompact
+        self.isCompact = isCompact
+        self.contentHeight = max(height, contentHeight)
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
         wantsLayer = false
+        scrollToSelectedIfNeeded()
     }
 
     @available(*, unavailable)
@@ -490,18 +547,37 @@ final class ClassicPopupMenuPanel: NSView {
         ClassicPopupMenu.contentLeading
     }
 
+    private var maxScroll: CGFloat {
+        max(0, contentHeight - bounds.height)
+    }
+
+    private var clipRect: NSRect {
+        NSRect(
+            x: 0,
+            y: 0,
+            width: bounds.width - dropShadow,
+            height: bounds.height - dropShadow
+        )
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let colors = ClassicColors.standard
         // Figma Molecule / Dropdown Menu: #DDD, 1px #262626, inset bevel, 1px shadow.
         ClassicBezel.drawMenuPanel(in: bounds, flipped: isFlipped, colors: colors)
 
         let faceWidth = bounds.width - dropShadow
-        var y: CGFloat = listTop
-        let usesChecks = items.contains(where: \.isChecked)
+        let usesChecks = Self.containsChecked(items)
 
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: clipRect).addClip()
+
+        var y: CGFloat = listTop - scrollOffset
         for (index, item) in items.enumerated() {
             if item.isSeparator {
-                drawSeparator(at: y + (separatorHeight - 1) / 2, width: faceWidth)
+                let sepY = y + (separatorHeight - 1) / 2
+                if sepY + 1 >= clipRect.minY, sepY <= clipRect.maxY {
+                    drawSeparator(at: sepY, width: faceWidth)
+                }
                 y += separatorHeight + gap
                 continue
             }
@@ -512,74 +588,162 @@ final class ClassicPopupMenuPanel: NSView {
                 width: max(0, faceWidth - contentLeading - 2),
                 height: rowHeight
             )
-            let hovered = hoverIndex == index
-            let singleSelected = !usesChecks && item.tag == selectedTag
-            if hovered || singleSelected {
-                colors.menuSelectedBackground.setFill()
-                row.fill()
-            }
+            if row.maxY >= clipRect.minY, row.minY <= clipRect.maxY {
+                let hovered = hoverIndex == index
+                let leafSelected = !item.hasChildren && !usesChecks && item.tag == selectedTag
+                let childSelected = item.hasChildren && Self.containsTag(selectedTag, in: item.children ?? [])
+                if hovered || leafSelected || childSelected {
+                    colors.menuSelectedBackground.setFill()
+                    row.fill()
+                }
 
-            let textColor: NSColor
-            if !item.isEnabled {
-                textColor = colors.disabledText
-            } else if hovered || singleSelected {
-                textColor = colors.selectedText
-            } else {
-                textColor = colors.bodyText
-            }
+                let textColor: NSColor
+                if !item.isEnabled {
+                    textColor = colors.disabledText
+                } else if hovered || leafSelected || childSelected {
+                    textColor = colors.selectedText
+                } else {
+                    textColor = colors.bodyText
+                }
 
-            let font = self.menuFont
-            var textAttrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: textColor,
-            ]
-            if self.textTracking != 0 {
-                textAttrs[.kern] = self.textTracking
-            }
-            if item.isChecked {
+                let font = self.menuFont
+                var textAttrs: [NSAttributedString.Key: Any] = [
+                    .font: font,
+                    .foregroundColor: textColor,
+                ]
+                if self.textTracking != 0 {
+                    textAttrs[.kern] = self.textTracking
+                }
+                if item.isChecked {
+                    ClassicDrawing.drawPixelString(
+                        "✓",
+                        at: NSPoint(
+                            x: row.minX + 2,
+                            y: ClassicDrawing.capCenteredDrawY(font: font, in: row)
+                        ),
+                        attributes: textAttrs,
+                        in: self
+                    )
+                } else if leafSelected {
+                    let dotSize: CGFloat = 5
+                    let dot = NSRect(
+                        x: row.minX + 4,
+                        y: row.minY + (self.rowHeight - dotSize) / 2,
+                        width: dotSize,
+                        height: dotSize
+                    )
+                    textColor.setFill()
+                    NSBezierPath(ovalIn: dot).fill()
+                }
+                var textX = row.minX + 14
+                if let icon = item.icon {
+                    let iconRect = NSRect(
+                        x: textX,
+                        y: row.minY + (self.rowHeight - ClassicPopupIcon.size) / 2,
+                        width: ClassicPopupIcon.size,
+                        height: ClassicPopupIcon.size
+                    )
+                    icon.draw(in: iconRect, color: textColor)
+                    textX += icon.layoutWidth
+                }
+                let origin = NSPoint(
+                    x: textX,
+                    y: ClassicDrawing.capCenteredDrawY(font: font, in: row)
+                )
                 ClassicDrawing.drawPixelString(
-                    "✓",
-                    at: NSPoint(
-                        x: row.minX + 2,
-                        y: ClassicDrawing.capCenteredDrawY(font: font, in: row)
-                    ),
+                    item.title,
+                    at: origin,
                     attributes: textAttrs,
                     in: self
                 )
-            } else if singleSelected {
-                let dotSize: CGFloat = 5
-                let dot = NSRect(
-                    x: row.minX + 4,
-                    y: row.minY + (self.rowHeight - dotSize) / 2,
-                    width: dotSize,
-                    height: dotSize
-                )
-                textColor.setFill()
-                NSBezierPath(ovalIn: dot).fill()
+                if item.hasChildren {
+                    let arrowAttrs: [NSAttributedString.Key: Any] = [
+                        .font: font,
+                        .foregroundColor: textColor,
+                    ]
+                    let arrow = "▸"
+                    let arrowWidth = ceil((arrow as NSString).size(withAttributes: arrowAttrs).width)
+                    ClassicDrawing.drawPixelString(
+                        arrow,
+                        at: NSPoint(
+                            x: row.maxX - arrowWidth - 4,
+                            y: ClassicDrawing.capCenteredDrawY(font: font, in: row)
+                        ),
+                        attributes: arrowAttrs,
+                        in: self
+                    )
+                }
             }
-            var textX = row.minX + 14
-            if let icon = item.icon {
-                let iconRect = NSRect(
-                    x: textX,
-                    y: row.minY + (self.rowHeight - ClassicPopupIcon.size) / 2,
-                    width: ClassicPopupIcon.size,
-                    height: ClassicPopupIcon.size
-                )
-                icon.draw(in: iconRect, color: textColor)
-                textX += icon.layoutWidth
-            }
-            let origin = NSPoint(
-                x: textX,
-                y: ClassicDrawing.capCenteredDrawY(font: font, in: row)
-            )
-            ClassicDrawing.drawPixelString(
-                item.title,
-                at: origin,
-                attributes: textAttrs,
-                in: self
-            )
             y += rowHeight + gap
         }
+        NSGraphicsContext.restoreGraphicsState()
+
+        if maxScroll > 0 {
+            drawScrollCues(faceWidth: faceWidth, colors: colors)
+        }
+    }
+
+    private func drawScrollCues(faceWidth: CGFloat, colors: ClassicColors) {
+        let cueHeight: CGFloat = 10
+        let face = NSRect(x: 0, y: 0, width: faceWidth, height: bounds.height - dropShadow)
+        if scrollOffset > 0.5 {
+            let top = NSRect(x: face.minX + 1, y: face.minY + 1, width: face.width - 2, height: cueHeight)
+            ClassicColors.rgb(221, 221, 221).withAlphaComponent(0.92).setFill()
+            top.fill()
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: menuFont,
+                .foregroundColor: colors.bodyText,
+            ]
+            let label = "▲"
+            let w = ceil((label as NSString).size(withAttributes: attrs).width)
+            ClassicDrawing.drawPixelString(
+                label,
+                at: NSPoint(x: face.midX - w / 2, y: top.minY + 1),
+                attributes: attrs,
+                in: self
+            )
+        }
+        if scrollOffset < maxScroll - 0.5 {
+            let bottom = NSRect(
+                x: face.minX + 1,
+                y: face.maxY - cueHeight - 1,
+                width: face.width - 2,
+                height: cueHeight
+            )
+            ClassicColors.rgb(221, 221, 221).withAlphaComponent(0.92).setFill()
+            bottom.fill()
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: menuFont,
+                .foregroundColor: colors.bodyText,
+            ]
+            let label = "▼"
+            let w = ceil((label as NSString).size(withAttributes: attrs).width)
+            ClassicDrawing.drawPixelString(
+                label,
+                at: NSPoint(x: face.midX - w / 2, y: bottom.minY + 1),
+                attributes: attrs,
+                in: self
+            )
+        }
+    }
+
+    private static func containsChecked(_ items: [ClassicPopupItem]) -> Bool {
+        for item in items {
+            if item.isChecked { return true }
+            if let children = item.children, containsChecked(children) { return true }
+        }
+        return false
+    }
+
+    private static func containsTag(_ tag: Int, in items: [ClassicPopupItem]) -> Bool {
+        for item in items where !item.isSeparator {
+            if item.hasChildren {
+                if containsTag(tag, in: item.children ?? []) { return true }
+            } else if item.tag == tag {
+                return true
+            }
+        }
+        return false
     }
 
     private func drawSeparator(at y: CGFloat, width: CGFloat) {
@@ -602,14 +766,45 @@ final class ClassicPopupMenuPanel: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let index = index(at: convert(event.locationInWindow, from: nil)),
+        let point = convert(event.locationInWindow, from: nil)
+        guard clipRect.contains(point) else {
+            onDismiss?()
+            return
+        }
+        if let index = index(at: point),
            items.indices.contains(index),
            !items[index].isSeparator,
            items[index].isEnabled {
+            if items[index].hasChildren {
+                // Keep menu open; flyout already shown on hover.
+                return
+            }
             onPick?(items[index].tag)
         } else {
             onDismiss?()
         }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard maxScroll > 0 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let delta: CGFloat
+        if event.hasPreciseScrollingDeltas {
+            delta = event.scrollingDeltaY
+        } else {
+            delta = event.scrollingDeltaY * rowHeight
+        }
+        // Flipped view: positive wheel up should decrease content offset (show earlier items).
+        let next = min(maxScroll, max(0, scrollOffset - delta))
+        guard abs(next - scrollOffset) > 0.1 else { return }
+        scrollOffset = next
+        if let window {
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            hoverIndex = clipRect.contains(point) ? index(at: point) : nil
+        }
+        needsDisplay = true
     }
 
     override func viewDidMoveToWindow() {
@@ -618,22 +813,68 @@ final class ClassicPopupMenuPanel: NSView {
     }
 
     private func updateHover(with event: NSEvent) {
-        let next = index(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        let next = clipRect.contains(point) ? index(at: point) : nil
         if next != hoverIndex {
             hoverIndex = next
             needsDisplay = true
+            notifySubmenuHover()
         }
     }
 
+    private func notifySubmenuHover() {
+        // nil hover usually means the pointer left into the flyout — keep it open.
+        guard let hoverIndex, items.indices.contains(hoverIndex) else { return }
+        if items[hoverIndex].hasChildren {
+            onSubmenuHover?(hoverIndex, rowRect(at: hoverIndex))
+        } else {
+            onSubmenuHover?(nil, .zero)
+        }
+    }
+
+    /// Visible (window) rect for the row — used to anchor flyouts.
+    private func rowRect(at index: Int) -> NSRect {
+        var y: CGFloat = listTop - scrollOffset
+        let hitWidth = bounds.width - dropShadow
+        for (i, item) in items.enumerated() {
+            let h: CGFloat = item.isSeparator ? separatorHeight : rowHeight
+            let row = NSRect(x: 0, y: y, width: hitWidth, height: h)
+            if i == index { return row.intersection(clipRect) }
+            y += h + gap
+        }
+        return .zero
+    }
+
     private func index(at point: NSPoint) -> Int? {
-        var y: CGFloat = listTop
+        var y: CGFloat = listTop - scrollOffset
         let hitWidth = bounds.width - dropShadow
         for (index, item) in items.enumerated() {
             let h: CGFloat = item.isSeparator ? separatorHeight : rowHeight
             let row = NSRect(x: 0, y: y, width: hitWidth, height: h)
-            if row.contains(point) { return index }
+            if row.intersection(clipRect).contains(point) { return index }
             y += h + gap
         }
         return nil
+    }
+
+    private func scrollToSelectedIfNeeded() {
+        guard maxScroll > 0 else { return }
+        var y: CGFloat = listTop
+        for item in items {
+            let h: CGFloat = item.isSeparator ? separatorHeight : rowHeight
+            let isMatch: Bool
+            if item.hasChildren {
+                isMatch = Self.containsTag(selectedTag, in: item.children ?? [])
+            } else {
+                isMatch = item.tag == selectedTag
+            }
+            if isMatch {
+                let visible = bounds.height - dropShadow - listTop - ClassicPopupMenu.contentBottom
+                let target = y - listTop - max(0, (visible - h) / 2)
+                scrollOffset = min(maxScroll, max(0, target))
+                return
+            }
+            y += h + gap
+        }
     }
 }

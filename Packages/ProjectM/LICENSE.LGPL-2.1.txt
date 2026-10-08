@@ -1,0 +1,7 @@
+libprojectM is licensed under the GNU Lesser General Public License v2.1.
+
+Full text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
+
+This application dynamically links libprojectM as a shared library.
+You may replace the bundled libprojectM dylibs with a compatible build.
+See Packages/ProjectM/lib and App/Bananas/Frameworks.

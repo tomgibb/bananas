@@ -120,6 +120,14 @@ public final class ClassicWindow: NSWindow {
         close()
     }
 
+    /// Borderless chrome has no `.closable` bit; enable File → Close / ⌘W anyway.
+    public override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(performClose(_:)) {
+            return true
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
     public override func zoom(_ sender: Any?) {
         guard isUserResizable else { return }
         if isShaded {

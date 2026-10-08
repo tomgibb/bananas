@@ -97,7 +97,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private(set) var airstrikeCool: Float = 0
     private(set) var airstrikeCallsign: String?
     /// Extra nuclear strikes from caves — paint skips the 60s cooldown.
-    private(set) var airstrikeTokens: Int = 0
+    /// Instant Action starts with one Banana Nuke (BIG BANANA / X).
+    private(set) var airstrikeTokens: Int = 1
     /// On-foot sniper targeting (T toggle).
     private(set) var sniperZoomed = false
     /// Laser rounds left in the sniper magazine.
@@ -111,6 +112,20 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     /// Flat Zelda shop overlay — set while `controlMode == .cave`.
     private(set) var cavePrizeKind: CaveLootKind?
     private(set) var cavePrizeLooted = false
+    /// Scrap-yard build menu (B) — freezes sim while open.
+    private(set) var buildMenuOpen = false
+    /// Craft highlighted in the build menu.
+    private(set) var buildMenuCraft: ScrapCraftKind = .bagBros
+    /// Flash line inside the build menu (not enough scrap, busy, etc.).
+    private(set) var buildMenuFlash: String?
+    /// 0…1 while a scrap craft is building; nil when idle.
+    private(set) var scrapBuildProgress: Float?
+    /// Craft name shown beside the scrap build progress bar.
+    private(set) var scrapBuildLabel: String?
+    /// Under-reticle READY line (nil when idle).
+    private(set) var scrapReadyLine: String?
+    /// True on the visible half of the READY blink.
+    private(set) var scrapReadyVisible = false
     /// Blocky 3D prize hung on the camera while shopping (zombie / big banana).
     private var caveShopPrize: SCNNode?
     /// Overworld nodes hidden while the floating shop prize is up (restored on clear).
@@ -119,6 +134,16 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private var caveShopSavedExposure: (
         adapt: Bool, minE: CGFloat, maxE: CGFloat, offset: CGFloat, hdr: Bool
     )?
+    /// 3D craft showroom while the scrap build menu is open.
+    private var buildMenuPreview: SCNNode?
+    /// Pedestal spin roots (Bag Bros left, Mothership right).
+    private var buildMenuPreviewSpins: [SCNNode] = []
+    /// Active scrap factory job.
+    private var scrapBuildJob: (craft: ScrapCraftKind, remaining: Float, duration: Float)?
+    private var buildMenuFlashTimer: Float = 0
+    /// READY blink: remaining half-cycles (on+off = 2 per blink).
+    private var scrapReadyHalfCyclesLeft: Int = 0
+    private var scrapReadyBlinkTimer: Float = 0
     /// Instant Action loader caption (empty when not loading).
     private(set) var loadingLine: String = ""
     private(set) var loadingFrac: Float = 0
@@ -150,7 +175,17 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private var ambientLight: SCNLight?
     private var sunNode: SCNNode?
     private var fillNode: SCNNode?
+    private var topFillLight: SCNLight?
     private var skyMaterial: SCNMaterial?
+    private var skyFarNode: SCNNode?
+    private var skyNearNode: SCNNode?
+    private var moonNode: SCNNode?
+    private var moonSpinNode: SCNNode?
+    private var moonBaseLocal = SIMD3<Float>(
+        MissionConfig.moonLocalX,
+        MissionConfig.moonLocalY,
+        MissionConfig.moonLocalZ
+    )
     private var shake: Float = 0
     private var camPos = SIMD3<Float>(0, 8, 20)
     private var velocityXZ = SIMD3<Float>.zero
@@ -424,6 +459,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var heat: Float = 0
         /// Locked out until heat bleeds off.
         var overheated: Bool = false
+        /// Pad recycler jam-lob cadence (separate from turret fireCool).
+        var lobCool: Float = 0
         /// Converted by zombie round — bodyguards the player tank.
         var isZombie: Bool = false
         /// Pill strawberry escort — hunts with the player; despawns when the pill ends.
@@ -432,6 +469,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var isTimedStrawberryEscort: Bool = false
         /// Cave RASPBERRY BRIGADE — permanent warships shooting purple jam-balls.
         var isRaspberryBrigade: Bool = false
+        /// Scrap-yard Bag Bros — permanent pack escort firing metal cubes.
+        var isBagBros: Bool = false
+        /// Scrap-yard Funky Parliament mothership — pack escort firing disco balls.
+        var isScrapMothership: Bool = false
         /// Pad gun weapon — pink rosechrome vs tall disco beacon.
         var towerWeapon: TowerWeapon = .pinkGlob
     }
@@ -525,6 +566,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         case discoBall
         case pinkGlob
         case jamBall
+        case metalCube
         case zombie
         case fireball
     }
@@ -538,6 +580,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var gravity: Float
         var blast: Float
         var damage: Float
+        /// Spawn clearance — skip rock/unit hits until this bleeds off.
+        var ignoreHitsFor: Float = 0
     }
 
     override init() {
@@ -552,9 +596,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         view.backgroundColor = NSColor.black
         view.allowsCameraControl = false
         view.autoenablesDefaultLighting = false
-        view.isPlaying = true
+        view.isPlaying = false
         view.loops = true
-        view.antialiasingMode = .multisampling4X
+        // Uncapped SceneKit follows the panel refresh (120 Hz on ProMotion) and
+        // 4× MSAA multiplies that fill cost. 60 fps with no MSAA stays playable
+        // without pinning the GPU for as long as the window exists.
+        view.preferredFramesPerSecond = 60
+        view.antialiasingMode = .none
     }
 
     func tearDown() {
@@ -586,6 +634,21 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         gunOverheated = false
         speed = 0
         paused = false
+        buildMenuOpen = false
+        buildMenuPreview = nil
+        buildMenuPreviewSpins = []
+        caveShopHiddenWorld.removeAll()
+        caveShopSavedExposure = nil
+        caveShopPrize = nil
+        scrapBuildJob = nil
+        scrapBuildProgress = nil
+        scrapBuildLabel = nil
+        scrapReadyLine = nil
+        scrapReadyVisible = false
+        scrapReadyHalfCyclesLeft = 0
+        scrapReadyBlinkTimer = 0
+        buildMenuFlash = nil
+        buildMenuFlashTimer = 0
         heading = 0
         radarBlips = []
         score = 0
@@ -660,7 +723,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         sniperReticleHot = false
         missionClock = 0
         controlMode = .tank
-        airstrikeTokens = 0
+        airstrikeTokens = 1
         interactionPrompt = nil
         caves.removeAll()
         activeCaveIndex = nil
@@ -695,6 +758,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
         paused = frame.paused
         updateHorizonLight()
+        updateSkyParallax(dt: dt)
 
         if missionState == .title {
             updateTitleCamera(dt: dt)
@@ -717,6 +781,37 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             return
         }
 
+        if frame.buildMenuPressed, !isWrecked, controlMode != .cave {
+            if buildMenuOpen {
+                closeBuildMenu()
+            } else if !paused {
+                openBuildMenu()
+            }
+        }
+
+        if buildMenuOpen {
+            if frame.paused {
+                closeBuildMenu()
+                input.setPaused(false)
+                paused = false
+            } else {
+                if frame.menuLeftPressed { cycleBuildMenuSelection(-1) }
+                if frame.menuRightPressed { cycleBuildMenuSelection(1) }
+                if frame.startPressed || frame.spacePressed {
+                    tryConfirmScrapBuild()
+                }
+            }
+            if buildMenuFlashTimer > 0 {
+                buildMenuFlashTimer -= dt
+                if buildMenuFlashTimer <= 0 { buildMenuFlash = nil }
+            }
+            updateBuildMenuPreview(dt: dt)
+            updateHorizonLight()
+            updateSkyParallax(dt: dt)
+            setWalkerGait(0)
+            return
+        }
+
         guard !paused else {
             setWalkerGait(0)
             return
@@ -734,6 +829,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             updateScrap(dt: dt)
             updateShield(dt: dt)
             updateAirstrike(dt: dt, input: frame, allowPaint: false)
+            updateScrapBuild(dt: dt)
+            updateScrapReadyBlink(dt: dt)
             if respawnTimer <= 0 {
                 respawnPlayer()
             }
@@ -820,6 +917,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             airstrikeBannerLife -= dt
             if airstrikeBannerLife <= 0 { airstrikeCallsign = nil }
         }
+        updateScrapBuild(dt: dt)
+        updateScrapReadyBlink(dt: dt)
         damageFX.update(
             health: health,
             tank: tank,
@@ -870,6 +969,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(fill)
         fillNode = fill
 
+        // Overhead key — lifts vehicle roofs, turrets, and floating pickups (croissants, etc.).
+        let top = SCNNode()
+        top.name = "topFill"
+        top.light = SCNLight()
+        top.light?.type = .directional
+        top.light?.intensity = 520
+        top.light?.castsShadow = false
+        top.light?.color = NSColor(calibratedRed: 0.92, green: 0.93, blue: 0.98, alpha: 1)
+        top.eulerAngles = SCNVector3(-1.45, 0.15, 0)
+        scene.rootNode.addChildNode(top)
+        topFillLight = top.light
+
         if cameraNode.parent == nil {
             cameraNode.camera = SCNCamera()
             cameraNode.camera?.zNear = 0.2
@@ -877,10 +988,25 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             cameraNode.camera?.fieldOfView = 52
             cameraNode.camera?.wantsHDR = true
             cameraNode.camera?.bloomIntensity = 0
+            // Blacker sky/dirt would otherwise auto-expose tanks/orbs brighter — lock EV.
+            cameraNode.camera?.wantsExposureAdaptation = false
+            cameraNode.camera?.minimumExposure = 0
+            cameraNode.camera?.maximumExposure = 0
+            cameraNode.camera?.exposureOffset = CGFloat(MissionConfig.cameraExposureOffset)
+        } else if let cam = cameraNode.camera {
+            cam.wantsExposureAdaptation = false
+            cam.minimumExposure = 0
+            cam.maximumExposure = 0
+            cam.exposureOffset = CGFloat(MissionConfig.cameraExposureOffset)
         }
         for child in cameraNode.childNodes {
             child.removeFromParentNode()
         }
+        moonNode = nil
+        moonSpinNode = nil
+        skyFarNode = nil
+        skyNearNode = nil
+        skyMaterial = nil
         if cameraNode.parent == nil {
             scene.rootNode.addChildNode(cameraNode)
         }
@@ -920,8 +1046,6 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             warmMothership()
             warmSignalCannon()
             deployGarrison()
-            bannerOverlay = "BANANA BLASTER"
-            bannerTimer = 2.2
             return
         }
 
@@ -968,8 +1092,6 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             loadingLine = ""
             loadingFrac = 0
             loadingDoneSteps = []
-            bannerOverlay = "BANANA BLASTER"
-            bannerTimer = 2.2
             return
         }
 
@@ -982,10 +1104,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func installTerrain() {
-        let built = TerrainBuilder.make(worldSize: worldSize, resolution: 180)
+        scene.rootNode.childNode(withName: "terrain", recursively: false)?.removeFromParentNode()
+        // Fresh lunar layout each Instant Action run.
+        let seed = UInt64.random(in: 1 ... .max)
+        let built = TerrainBuilder.make(
+            worldSize: worldSize,
+            resolution: MissionConfig.terrainResolution,
+            seed: seed
+        )
         sampler = built.sampler
         solids = built.solids
         scene.rootNode.addChildNode(built.node)
+        NSLog("BananaBlaster: terrain seed \(seed)")
     }
 
     private func installTank() {
@@ -1007,6 +1137,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         _ = EnemyModelLoader.loadFruit(.strawberry)
         _ = EnemyModelLoader.loadFruit(.raspberry)
         _ = EnemyModelLoader.loadFruit(.lemon)
+        _ = EnemyModelLoader.loadBagBros()
     }
 
     private func warmAppleScout() {
@@ -1023,6 +1154,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     private func warmMothership() {
         _ = EnemyModelLoader.loadBananaPalace()
+        _ = EnemyModelLoader.loadCitadelOfForbidden()
         _ = EnemyModelLoader.loadBase()
     }
 
@@ -1296,14 +1428,19 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         switch kind {
         case .orange: kindScale = MissionConfig.orangeScaleMult
         case .grape: kindScale = MissionConfig.grapeScaleMult
+        case .lemon: kindScale = MissionConfig.lemonScaleMult
         default: kindScale = 1
         }
         let spawnScale = scale * kindScale
         node.scale = SCNVector3(spawnScale, spawnScale, spawnScale)
-        let hovers = kind == .apple || kind == .lemon
-        let hoverAlt: Float = (kind == .lemon
-            ? MissionConfig.citrusCruiserHoverAltitude
-            : MissionConfig.appleHoverAltitude) * spawnScale
+        let hovers = kind == .apple || kind == .lemon || kind == .bagBros || kind == .mothership
+        let hoverAlt: Float
+        switch kind {
+        case .lemon: hoverAlt = MissionConfig.citrusCruiserHoverAltitude * spawnScale
+        case .bagBros: hoverAlt = MissionConfig.bagBrosHoverAltitude * spawnScale
+        case .mothership: hoverAlt = MissionConfig.mothershipHoverAltitude * spawnScale
+        default: hoverAlt = MissionConfig.appleHoverAltitude * spawnScale
+        }
         let ground = sampler.height(x: xz.x, z: xz.y)
         node.position = SCNVector3(xz.x, ground + (hovers ? hoverAlt : 0), xz.y)
         let toHome = home - xz
@@ -1335,43 +1472,311 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             enterable: false,
             spawnCool: 0,
             spawnReserve: 0,
-            moveVel: .zero
+            moveVel: .zero,
+            isBagBros: kind == .bagBros && faction == .friendly,
+            isScrapMothership: kind == .mothership && faction == .friendly
         ))
     }
 
     private func addSky(to camera: SCNNode) {
-        let dome = SCNSphere(radius: 60)
+        // Far field — opaque near-black + dim stars (smallest parallax).
+        let far = makeStarDome(
+            name: "sky",
+            texture: TextureFactory.starsFar(size: 2048),
+            radius: 60,
+            renderingOrder: -20,
+            additive: false
+        )
+        skyMaterial = far.geometry?.firstMaterial
+        skyFarNode = far
+        camera.addChildNode(far)
+
+        // Near field — additive bright pinpricks (stronger parallax, reads closer).
+        let near = makeStarDome(
+            name: "skyNear",
+            texture: TextureFactory.starsNear(size: 2048),
+            radius: 58,
+            renderingOrder: -19,
+            additive: true
+        )
+        skyNearNode = near
+        camera.addChildNode(near)
+
+        moonBaseLocal = SIMD3(
+            MissionConfig.moonLocalX,
+            MissionConfig.moonLocalY,
+            MissionConfig.moonLocalZ
+        )
+        if let moon = makePixelMoon() {
+            moon.name = "moon"
+            moon.simdPosition = moonBaseLocal
+            moon.renderingOrder = -18
+            moon.castsShadow = false
+            camera.addChildNode(moon)
+            moonNode = moon
+            moonSpinNode = moon.childNode(withName: "moonMesh", recursively: false) ?? moon
+        }
+        updateSkyParallax(dt: 0)
+    }
+
+    private func makeStarDome(
+        name: String,
+        texture: NSImage,
+        radius: CGFloat,
+        renderingOrder: Int,
+        additive: Bool
+    ) -> SCNNode {
+        let dome = SCNSphere(radius: radius)
         dome.segmentCount = 24
         let skyMat = SCNMaterial()
         skyMat.lightingModel = .constant
-        skyMat.diffuse.contents = TextureFactory.stars()
+        skyMat.diffuse.contents = texture
+        skyMat.diffuse.magnificationFilter = .nearest
+        skyMat.diffuse.minificationFilter = .nearest
+        skyMat.diffuse.mipFilter = .none
+        skyMat.diffuse.wrapS = .clamp
+        skyMat.diffuse.wrapT = .clamp
+        skyMat.diffuse.maxAnisotropy = 1
         skyMat.isDoubleSided = true
         skyMat.cullMode = .front
         skyMat.writesToDepthBuffer = false
         skyMat.readsFromDepthBuffer = false
         skyMat.emission.contents = NSColor.black
         skyMat.emission.intensity = 0
+        if additive {
+            skyMat.blendMode = .add
+        }
         dome.materials = [skyMat]
-        skyMaterial = skyMat
         let sky = SCNNode(geometry: dome)
-        sky.name = "sky"
-        sky.renderingOrder = -20
+        sky.name = name
+        sky.renderingOrder = renderingOrder
         sky.castsShadow = false
-        camera.addChildNode(sky)
+        return sky
+    }
 
-        let planetGeo = SCNSphere(radius: 18)
-        planetGeo.segmentCount = 32
-        let pMat = SCNMaterial()
-        pMat.lightingModel = .constant
-        pMat.diffuse.contents = TextureFactory.gasGiant()
-        pMat.writesToDepthBuffer = false
-        pMat.readsFromDepthBuffer = false
-        planetGeo.materials = [pMat]
-        let planet = SCNNode(geometry: planetGeo)
-        planet.name = "planet"
-        planet.position = SCNVector3(8, 16, -42)
-        planet.renderingOrder = -19
-        camera.addChildNode(planet)
+    /// Drift star layers + moon against world motion so depth reads as parallax.
+    private func updateSkyParallax(dt: Float) {
+        let p = cameraNode.simdWorldPosition
+        let yawFar = p.x * MissionConfig.skyParallaxFar
+        let pitchFar = p.z * MissionConfig.skyParallaxFar
+        let yawNear = p.x * MissionConfig.skyParallaxNear
+        let pitchNear = p.z * MissionConfig.skyParallaxNear
+        skyFarNode?.eulerAngles = SCNVector3(pitchFar, yawFar, 0)
+        skyNearNode?.eulerAngles = SCNVector3(pitchNear, yawNear, 0)
+
+        if let moon = moonNode {
+            let k = MissionConfig.moonParallax
+            // Counter-drift in camera space — moon lags world travel vs glued starfields.
+            let drift = SIMD3(
+                -p.x * k,
+                -p.y * k * MissionConfig.moonParallaxY,
+                -p.z * k
+            )
+            moon.simdPosition = moonBaseLocal + drift
+            // Bank harder than near stars so it slides across them while spinning.
+            let tilt = MissionConfig.moonParallaxTilt
+            moon.eulerAngles.x = CGFloat(pitchNear * tilt)
+            moon.eulerAngles.z = CGFloat(-yawNear * tilt * 0.55)
+        }
+        if dt > 0, let spin = moonSpinNode {
+            spin.eulerAngles.y += CGFloat(MissionConfig.moonSpinRadPerSec * dt)
+        }
+    }
+
+    /// Equirect moon map on a height-displaced sphere — camera-local, unlit, spins on Y.
+    private func makePixelMoon() -> SCNNode? {
+        guard let mapURL =
+            Bundle.module.url(forResource: "moonMap", withExtension: "jpg", subdirectory: "Sky")
+            ?? Bundle.module.url(forResource: "moonMap", withExtension: "jpg"),
+            let mapImage = NSImage(contentsOf: mapURL)
+        else {
+            NSLog("BananaBlaster: moonMap.jpg missing — falling back to pixelMoon.usdz")
+            return makeMeshyPixelMoonFallback()
+        }
+
+        let radius = MissionConfig.moonSize * 0.5
+        let geometry = makeBumpyMoonGeometry(
+            radius: radius,
+            segments: MissionConfig.moonSphereSegments,
+            heightMap: mapImage,
+            bumpAmplitude: MissionConfig.moonBumpAmplitude * radius
+        )
+
+        let mat = SCNMaterial()
+        mat.lightingModel = .constant
+        mat.diffuse.contents = mapImage
+        mat.diffuse.wrapS = .repeat
+        mat.diffuse.wrapT = .clamp
+        mat.diffuse.magnificationFilter = .linear
+        mat.diffuse.minificationFilter = .linear
+        mat.diffuse.mipFilter = .linear
+        mat.emission.contents = mapImage
+        mat.emission.intensity = CGFloat(MissionConfig.moonEmission)
+        mat.emission.wrapS = .repeat
+        mat.emission.wrapT = .clamp
+        mat.writesToDepthBuffer = false
+        mat.readsFromDepthBuffer = false
+        geometry.materials = [mat]
+
+        let mesh = SCNNode(geometry: geometry)
+        mesh.name = "moonMesh"
+        mesh.castsShadow = false
+
+        let root = SCNNode()
+        root.addChildNode(mesh)
+        NSLog(
+            "BananaBlaster: moon sphere map=%@ size=%.2f bump=%.2f",
+            mapURL.lastPathComponent,
+            MissionConfig.moonSize,
+            MissionConfig.moonBumpAmplitude
+        )
+        return root
+    }
+
+    /// UV sphere with radial displacement from map luminance (bright ridges = humps).
+    private func makeBumpyMoonGeometry(
+        radius: Float,
+        segments: Int,
+        heightMap: NSImage,
+        bumpAmplitude: Float
+    ) -> SCNGeometry {
+        let slices = max(16, segments)
+        let stacks = max(12, segments * 3 / 4)
+        let heights = MoonHeightSampler(image: heightMap)
+
+        var vertices: [SCNVector3] = []
+        var normals: [SCNVector3] = []
+        var uvs: [SIMD2<Float>] = []
+        vertices.reserveCapacity((stacks + 1) * (slices + 1))
+        normals.reserveCapacity((stacks + 1) * (slices + 1))
+        uvs.reserveCapacity((stacks + 1) * (slices + 1))
+
+        for stack in 0...stacks {
+            let v = Float(stack) / Float(stacks)
+            let phi = v * .pi
+            let sinPhi = sin(phi)
+            let cosPhi = cos(phi)
+            for slice in 0...slices {
+                let u = Float(slice) / Float(slices)
+                let theta = u * .pi * 2
+                let dir = SIMD3(
+                    sinPhi * cos(theta),
+                    cosPhi,
+                    sinPhi * sin(theta)
+                )
+                let sampleV = min(0.999, max(0.001, v))
+                let h = heights.luminance(u: u, v: sampleV)
+                let r = radius + (h - 0.45) * bumpAmplitude
+                let p = dir * r
+                vertices.append(SCNVector3(p.x, p.y, p.z))
+                normals.append(SCNVector3(dir.x, dir.y, dir.z))
+                uvs.append(SIMD2(u, v))
+            }
+        }
+
+        var indices: [Int32] = []
+        indices.reserveCapacity(stacks * slices * 6)
+        let stride = slices + 1
+        for stack in 0..<stacks {
+            for slice in 0..<slices {
+                let i0 = Int32(stack * stride + slice)
+                let i1 = i0 + 1
+                let i2 = i0 + Int32(stride)
+                let i3 = i2 + 1
+                indices.append(contentsOf: [i0, i1, i2, i1, i3, i2])
+            }
+        }
+
+        var uvPacked = [Float]()
+        uvPacked.reserveCapacity(uvs.count * 2)
+        for uv in uvs {
+            uvPacked.append(uv.x)
+            uvPacked.append(uv.y)
+        }
+
+        let srcV = SCNGeometrySource(vertices: vertices)
+        let srcN = SCNGeometrySource(normals: normals)
+        let srcUV = SCNGeometrySource(
+            data: Data(bytes: uvPacked, count: uvPacked.count * 4),
+            semantic: .texcoord,
+            vectorCount: uvs.count,
+            usesFloatComponents: true,
+            componentsPerVector: 2,
+            bytesPerComponent: 4,
+            dataOffset: 0,
+            dataStride: 8
+        )
+        let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+        return SCNGeometry(sources: [srcV, srcN, srcUV], elements: [element])
+    }
+
+    /// Legacy Meshy moon if `moonMap.jpg` is absent.
+    private func makeMeshyPixelMoonFallback() -> SCNNode? {
+        guard let url =
+            Bundle.module.url(forResource: "pixelMoon", withExtension: "usdz", subdirectory: "Sky")
+            ?? Bundle.module.url(forResource: "pixelMoon", withExtension: "usdz")
+        else {
+            NSLog("BananaBlaster: pixelMoon.usdz missing")
+            return nil
+        }
+        do {
+            let loaded = try SCNScene(
+                url: url,
+                options: [
+                    .convertToYUp: true,
+                    .createNormalsIfAbsent: true,
+                ]
+            )
+            let content = SCNNode()
+            content.name = "moonMesh"
+            for child in loaded.rootNode.childNodes {
+                content.addChildNode(child.clone())
+            }
+            guard !content.childNodes.isEmpty else {
+                NSLog("BananaBlaster: pixelMoon.usdz empty")
+                return nil
+            }
+
+            let emit = MissionConfig.moonEmission
+            content.enumerateHierarchy { node, _ in
+                node.castsShadow = false
+                guard let mats = node.geometry?.materials else { return }
+                for mat in mats {
+                    mat.lightingModel = .constant
+                    mat.writesToDepthBuffer = false
+                    mat.readsFromDepthBuffer = false
+                    if mat.emission.contents == nil {
+                        mat.emission.contents = mat.diffuse.contents
+                            ?? NSColor(calibratedWhite: 0.55, alpha: 1)
+                    }
+                    mat.emission.intensity = CGFloat(emit)
+                }
+            }
+
+            var (minB, maxB) = content.boundingBox
+            let midX = (minB.x + maxB.x) * 0.5
+            let midY = (minB.y + maxB.y) * 0.5
+            let midZ = (minB.z + maxB.z) * 0.5
+            content.pivot = SCNMatrix4MakeTranslation(midX, midY, midZ)
+
+            let longest = max(
+                Float(maxB.x - minB.x),
+                max(Float(maxB.y - minB.y), Float(maxB.z - minB.z))
+            )
+            let target = MissionConfig.moonSize
+            if longest > 0.01 {
+                let s = target / longest
+                content.scale = SCNVector3(s, s, s)
+            }
+
+            let root = SCNNode()
+            root.addChildNode(content)
+            NSLog("BananaBlaster: pixel moon fallback target=%.2f", target)
+            return root
+        } catch {
+            NSLog("BananaBlaster: pixelMoon load failed \(error)")
+            return nil
+        }
     }
 
     private func makePlaceholderTank() -> SCNNode {
@@ -1442,19 +1847,20 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let dusk = linear * linear * (3 - 2 * linear)
         let w = Math.clamp(MissionConfig.atmosphereWarmth, 0, 1)
 
-        // Cool lunar dusk vs warm peach; warmth blends between them.
-        let coolAmb = SIMD3<Float>(0.42, 0.46, 0.58)
-        let warmAmb = SIMD3<Float>(0.72, 0.42, 0.24)
-        let coolSun = SIMD3<Float>(0.92, 0.88, 0.78)
-        let warmSun = SIMD3<Float>(1.0, 0.55, 0.28)
-        let coolFill = SIMD3<Float>(0.40, 0.46, 0.62)
-        let warmFill = SIMD3<Float>(0.90, 0.48, 0.28)
-        let coolFog = SIMD3<Float>(0.14, 0.15, 0.20)
-        let warmFog = SIMD3<Float>(0.42, 0.20, 0.10)
-        let coolBg = SIMD3<Float>(0.03, 0.035, 0.06)
-        let warmBg = SIMD3<Float>(0.16, 0.06, 0.03)
-        let coolSky = SIMD3<Float>(0.08, 0.10, 0.18)
-        let warmSky = SIMD3<Float>(0.55, 0.22, 0.08)
+        // Steely lunar dusk vs a muted warm steel (not peach — peach fog reads pink).
+        let coolAmb = SIMD3<Float>(0.40, 0.46, 0.58)
+        let warmAmb = SIMD3<Float>(0.48, 0.46, 0.52)
+        let coolSun = SIMD3<Float>(0.82, 0.88, 0.98)
+        let warmSun = SIMD3<Float>(0.92, 0.86, 0.78)
+        let coolFill = SIMD3<Float>(0.36, 0.44, 0.58)
+        let warmFill = SIMD3<Float>(0.48, 0.46, 0.52)
+        let coolFog = SIMD3<Float>(0.10, 0.12, 0.18)
+        let warmFog = SIMD3<Float>(0.14, 0.14, 0.17)
+        // Sky / backdrop only — near-black void; do not touch gameplay light intensities below.
+        let coolBg = SIMD3<Float>(0.004, 0.005, 0.008)
+        let warmBg = SIMD3<Float>(0.01, 0.01, 0.014)
+        let coolSky = SIMD3<Float>(0.02, 0.028, 0.045)
+        let warmSky = SIMD3<Float>(0.04, 0.038, 0.048)
 
         let duskAmb = mix3(coolAmb, warmAmb, w)
         let duskSun = mix3(coolSun, warmSun, w)
@@ -1463,10 +1869,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let duskBg = mix3(coolBg, warmBg, w)
         let duskSky = mix3(coolSky, warmSky, w)
 
-        ambientLight?.color = color(mix3(SIMD3(0.18, 0.20, 0.32), duskAmb, dusk))
+        ambientLight?.color = color(mix3(SIMD3(0.16, 0.20, 0.30), duskAmb, dusk))
         ambientLight?.intensity = CGFloat(Math.lerp(140, 260, dusk))
 
-        sunNode?.light?.color = color(mix3(SIMD3(0.55, 0.62, 0.90), duskSun, dusk))
+        sunNode?.light?.color = color(mix3(SIMD3(0.50, 0.60, 0.88), duskSun, dusk))
         sunNode?.light?.intensity = CGFloat(Math.lerp(420, 1350, dusk))
         sunNode?.eulerAngles = SCNVector3(
             CGFloat(Math.lerp(-1.15, -0.32, dusk)),
@@ -1474,10 +1880,14 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             0
         )
 
-        fillNode?.light?.color = color(mix3(SIMD3(0.28, 0.32, 0.48), duskFill, dusk))
+        fillNode?.light?.color = color(mix3(SIMD3(0.26, 0.32, 0.46), duskFill, dusk))
         fillNode?.light?.intensity = CGFloat(Math.lerp(180, 320, dusk))
 
-        scene.fogColor = color(mix3(SIMD3(0.04, 0.05, 0.09), duskFog, dusk))
+        // Strong zenith fill so tank tops / fruit hulls / croissants stay readable.
+        topFillLight?.color = color(mix3(SIMD3(0.82, 0.86, 0.95), duskSun, dusk))
+        topFillLight?.intensity = CGFloat(Math.lerp(420, 600, dusk))
+
+        scene.fogColor = color(mix3(SIMD3(0.035, 0.045, 0.08), duskFog, dusk))
         scene.fogStartDistance = CGFloat(Math.lerp(160, 300, dusk))
         scene.fogEndDistance = CGFloat(Math.lerp(420, 760, dusk))
         if caveShopPrize != nil {
@@ -1486,9 +1896,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             skyMaterial?.emission.contents = NSColor.black
             skyMaterial?.emission.intensity = 0
         } else {
-            scene.background.contents = color(mix3(SIMD3(0.01, 0.015, 0.04), duskBg, dusk))
-            let skyGlow = Math.lerp(0.04, MissionConfig.atmosphereSkyGlow, dusk)
-            skyMaterial?.emission.contents = color(mix3(SIMD3(0, 0, 0.02), duskSky, dusk))
+            scene.background.contents = color(mix3(SIMD3(0.004, 0.005, 0.008), duskBg, dusk))
+            let skyGlow = Math.lerp(0.008, MissionConfig.atmosphereSkyGlow, dusk)
+            skyMaterial?.emission.contents = color(mix3(SIMD3(0.005, 0.01, 0.02), duskSky, dusk))
             skyMaterial?.emission.intensity = CGFloat(skyGlow)
         }
     }
@@ -1508,7 +1918,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             let base = sprinting ? MissionConfig.tankSprintSpeed : MissionConfig.tankSpeed
             return base * (isGiant ? MissionConfig.giantSpeedMult : 1)
         case .onFoot, .cave:
-            return max(speed, MissionConfig.footSpeed * 0.85)
+            let base = sprinting ? MissionConfig.footSprintSpeed : MissionConfig.footSpeed
+            return max(speed, base * 0.85)
         }
     }
 
@@ -1867,23 +2278,44 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func updateRecyclerTurret(_ u: inout UnitState, dt: Float, player: SIMD3<Float>) {
-        guard let turret = u.node.childNode(withName: "recyclerTurret", recursively: true) else { return }
+        let turret = u.node.childNode(withName: "recyclerTurret", recursively: true)
+        let aimNode = turret ?? u.node
         aimTurretYaw(
-            node: turret,
+            node: aimNode,
             heading: &u.heading,
             toward: player,
             turnRate: 1.6,
             dt: dt
         )
 
-        // Only enemy recycler shoots the player slowly.
+        // Only enemy recycler shoots the player.
         guard u.faction == .enemy else { return }
         tickTurretHeat(&u, dt: dt)
-        let origin = turret.simdWorldPosition
+        u.lobCool = max(0, u.lobCool - dt)
+
+        let origin = aimNode.simdWorldPosition
         let to = player - origin
         let dist = length(SIMD2(to.x, to.z))
         let desired = atan2(to.x, to.z)
         let menace = u.assaultPad?.menace ?? 0
+
+        func recyclerMuzzle(elevated: Float) -> SIMD3<Float> {
+            if let gun = turret?.childNode(withName: "towerGun", recursively: true) {
+                return gun.simdWorldPosition + SIMD3(0, elevated * 0.15, 0)
+            }
+            // Roof of the foundry / pad base — works even if the Meshy hull has no turret gun.
+            let (minB, maxB) = u.node.boundingBox
+            let topLocal = SIMD3(
+                Float(minB.x + maxB.x) * 0.5,
+                Float(maxB.y),
+                Float(minB.z + maxB.z) * 0.5
+            )
+            let top = u.node.simdConvertPosition(topLocal, to: nil)
+            let dir = length_squared(SIMD2(to.x, to.z)) > 0.01
+                ? normalize(SIMD3(to.x, 0, to.z))
+                : Math.forwardXZ(yaw: u.heading)
+            return top + SIMD3(0, elevated, 0) + dir * 2.2
+        }
 
         // Brutalist City mothership — lob fireballs that burn the ground.
         if u.assaultPad == .skySentinel {
@@ -1897,47 +2329,64 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             {
                 u.fireCool = max(1.4, fireInterval)
                 registerTurretShot(&u, heatPerShot: heatPer)
-                let muzzle: SIMD3<Float>
-                if let gun = turret.childNode(withName: "towerGun", recursively: true) {
-                    muzzle = gun.simdWorldPosition
-                } else {
-                    muzzle = origin + SIMD3(0, 2.5, 0)
-                }
-                // Lead slightly toward the tank; lob arcs over cover.
+                let muzzle = recyclerMuzzle(elevated: 2.5)
                 let aim = player + SIMD3(0, 0.2, 0)
                 spawnFireball(origin: muzzle + SIMD3(0, 1.2, 0), target: aim)
             }
-            applyTurretHeatLook(to: turret, overheated: u.overheated, heat: u.heat)
+            if let turret {
+                applyTurretHeatLook(to: turret, overheated: u.overheated, heat: u.heat)
+            }
             return
         }
 
-        let fireInterval: Float = 2.2 - Float(menace) * 0.35
-        let heatPer: Float = 0.45 - Float(menace) * 0.08
+        // Citadel of Forbidden pads — direct jam balls + arcing jam lobs.
+        let fireInterval = max(
+            0.85,
+            MissionConfig.recyclerJamFireInterval - Float(menace) * 0.12
+        )
+        let heatPer = MissionConfig.recyclerJamHeatPerShot
+        let facingOK = abs(Math.wrapAngle(desired - u.heading)) < 0.85
         if !u.overheated,
-           dist > 20,
+           dist > MissionConfig.recyclerJamFireMin,
            dist < MissionConfig.recyclerFireMax + Float(menace) * 12,
-           abs(Math.wrapAngle(desired - u.heading)) < 0.45,
+           facingOK,
            u.fireCool <= 0
         {
-            u.fireCool = max(1.1, fireInterval)
+            u.fireCool = fireInterval
             registerTurretShot(&u, heatPerShot: heatPer)
-            let muzzle: SIMD3<Float>
-            if let gun = turret.childNode(withName: "towerGun", recursively: true) {
-                muzzle = gun.simdWorldPosition
-            } else {
-                let dirFallback = normalize(player + SIMD3(0, 0.55, 0) - origin)
-                muzzle = origin + dirFallback * 1.4
-            }
-            let dir = normalize(player + SIMD3(0, 0.55, 0) - muzzle)
-            spawnDiscoBall(
-                origin: muzzle + dir * 0.35,
+            let muzzle = recyclerMuzzle(elevated: 1.2)
+            let dir = normalize(player + SIMD3(0, 0.7, 0) - muzzle)
+            spawnJamBall(
+                origin: muzzle + dir * 0.4,
                 dir: dir,
-                speed: MissionConfig.discoBallSpeed + Float(menace) * 3,
-                life: 3.8,
+                fromPlayer: false,
+                speed: MissionConfig.jamBallSpeed + Float(menace) * 2
+            )
+        }
+
+        let lobInterval = max(
+            2.2,
+            MissionConfig.recyclerJamLobInterval - Float(menace) * 0.2
+        )
+        if !u.overheated,
+           dist > MissionConfig.recyclerJamLobMin,
+           dist < MissionConfig.recyclerJamLobMax + Float(menace) * 10,
+           facingOK,
+           u.lobCool <= 0
+        {
+            u.lobCool = lobInterval
+            registerTurretShot(&u, heatPerShot: heatPer * 0.65)
+            let muzzle = recyclerMuzzle(elevated: 2.8)
+            spawnJamLob(
+                origin: muzzle,
+                target: player + SIMD3(0, 0.35, 0),
                 fromPlayer: false
             )
         }
-        applyTurretHeatLook(to: turret, overheated: u.overheated, heat: u.heat)
+
+        if let turret {
+            applyTurretHeatLook(to: turret, overheated: u.overheated, heat: u.heat)
+        }
     }
 
     private func updateTower(_ u: inout UnitState, dt: Float, player: SIMD3<Float>) {
@@ -2240,7 +2689,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let zombie = allied && u.isZombie
         let berryEscort = allied && u.isStrawberryEscort
         let raspberryBrigade = allied && u.isRaspberryBrigade
-        let packEscort = berryEscort || raspberryBrigade
+        let bagBros = allied && (u.isBagBros || u.fruit == .bagBros)
+        let scrapMothership = allied && (u.isScrapMothership || u.fruit == .mothership)
+        let packEscort = berryEscort || raspberryBrigade || bagBros || scrapMothership
 
         // Zombies / berry escorts bodyguard the banana; home allies keep pad logic.
         if zombie || packEscort {
@@ -2467,7 +2918,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             let playerTop = player.y + 1.8 * giantScale
             let unitBottom = next.y
             let unitTop = unitBottom + unitBodyHeight(u)
-            let vertOverlap = playerBottom < unitTop - 0.1 && playerTop > unitBottom + 0.1
+            // Hover allies sit above the tank capsule — still yield when you fly through them.
+            let vertOverlap = (allied && (hovers || u.isBagBros || u.isScrapMothership))
+                || (playerBottom < unitTop - 0.1 && playerTop > unitBottom + 0.1)
             let smashThrough = isClobbering && !allied && (u.role == .tank || u.role == .hover)
             let allyYield = allied && (u.role == .tank || u.role == .hover)
             if !smashThrough, vertOverlap, dP < gapMin {
@@ -2514,9 +2967,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         let groundY = sampler.height(x: next.x, z: next.z)
         if hovers {
-            let alt = u.fruit == .lemon
-                ? MissionConfig.citrusCruiserHoverAltitude
-                : MissionConfig.appleHoverAltitude
+            let alt: Float
+            switch u.fruit {
+            case .lemon: alt = MissionConfig.citrusCruiserHoverAltitude
+            case .bagBros: alt = MissionConfig.bagBrosHoverAltitude
+            case .mothership: alt = MissionConfig.mothershipHoverAltitude
+            default: alt = MissionConfig.appleHoverAltitude
+            }
             next.y = groundY + alt * u.baseScale
         } else {
             next.y = groundY
@@ -2592,24 +3049,59 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 let baseCool: Float = packEscort ? 0.4 : (zombie ? 0.4 : (allied ? 0.45 : (u.isSuper ? 1.05 : 1.45)))
                 u.fireCool = max(0.32, baseCool - menace * 0.12)
                     * (fruitAura ? MissionConfig.powerAuraFruitFireMult : 1)
-                let muzzleH: Float = (hovers ? 0.35 : 0.5) * u.baseScale
                 let shotFwd = Math.forwardXZ(yaw: u.heading)
-                let origin = next + SIMD3(0, muzzleH + (zombie || packEscort || allied ? 0.35 : 0), 0)
-                    + shotFwd * (0.85 * u.baseScale)
+                let origin: SIMD3<Float>
+                if bagBros {
+                    origin = scrapCraftMuzzle(
+                        u,
+                        forward: shotFwd,
+                        heightFrac: 0.55,
+                        nosePad: MissionConfig.bagBrosMuzzleForward
+                    )
+                } else if scrapMothership {
+                    origin = scrapCraftMuzzle(
+                        u,
+                        forward: shotFwd,
+                        heightFrac: 0.5,
+                        nosePad: MissionConfig.mothershipMuzzleForward
+                    )
+                } else {
+                    let muzzleH = (hovers ? 0.35 : 0.5) * u.baseScale
+                        + (zombie || packEscort || allied ? 0.35 : 0)
+                    let muzzleFwd = 0.85 * u.baseScale
+                    origin = next + SIMD3(0, muzzleH, 0) + shotFwd * muzzleFwd
+                }
                 let aimPos = shootAt + SIMD3(0, 0.55, 0)
+                var aimDir = aimPos - origin
+                if length_squared(aimDir) < 0.001 {
+                    aimDir = shotFwd
+                } else {
+                    aimDir = normalize(aimDir)
+                    // Keep a strong forward component so shots clear the nose.
+                    if simd_dot(aimDir, shotFwd) < 0.35 {
+                        aimDir = normalize(shotFwd * 0.75 + aimDir * 0.25 + SIMD3(0, 0.1, 0))
+                    }
+                }
                 if berryEscort {
-                    spawnHotBerryBolt(origin: origin, dir: normalize(aimPos - origin))
+                    spawnHotBerryBolt(origin: origin, dir: aimDir)
                 } else if raspberryBrigade {
-                    spawnPurpleJamBall(origin: origin, dir: normalize(aimPos - origin))
+                    spawnPurpleJamBall(origin: origin, dir: aimDir)
+                } else if bagBros {
+                    spawnMetalCube(origin: origin, dir: aimDir)
+                } else if scrapMothership {
+                    u.fireCool = MissionConfig.mothershipFireCool
+                    // Drop funk-bomb lasers onto the hostile — peel-grenade blast on impact.
+                    let dropFrom = origin + SIMD3(0, 1.2, 0)
+                    spawnFunkBombLaser(origin: dropFrom, target: shootAt)
                 } else if zombie || allied {
                     spawnZombieAllyBolt(
                         origin: origin,
-                        dir: normalize(aimPos - origin)
+                        dir: aimDir
                     )
                 } else {
                     spawnBolt(
                         origin: origin,
-                        dir: normalize(aimPos - origin),
+                        dir: aimDir,
                         speed: (isOrange ? 44 : (u.isSuper ? 48 : 38)) + menace * 3,
                         life: 3.6,
                         fromPlayer: false,
@@ -2870,28 +3362,52 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             let pos = p.node.simdPosition
             let next = pos + p.velocity * dt
             p.node.simdPosition = next
-            if hitsRock(next, radius: p.kind == .grenade || p.kind == .grapeLob || p.kind == .discoBall || p.kind == .pinkGlob || p.kind == .jamBall || p.kind == .fireball ? 0.45 : 0.18) {
-                if p.kind == .grenade {
-                    detonateGrenade(at: next, blast: p.blast, power: max(p.damage, 0.01))
-                } else if p.kind == .grapeLob {
-                    detonateGrapeLob(at: next, blast: p.blast, damage: p.damage, fromPlayer: p.fromPlayer)
-                } else if p.kind == .fireball {
-                    landFireball(at: next, damage: p.damage)
-                } else if p.kind == .pinkGlob {
-                    spawnPinkSplat(at: next)
-                    spawnHitSpark(at: next)
-                } else if p.kind == .jamBall {
-                    spawnJamSplat(at: next)
-                    spawnHitSpark(at: next)
-                } else if p.kind == .discoBall {
-                    applyDiscoSplash(at: next)
-                    spawnHitSpark(at: next)
-                } else {
-                    spawnHitSpark(at: next)
+            if p.ignoreHitsFor > 0 {
+                p.ignoreHitsFor = max(0, p.ignoreHitsFor - dt)
+            } else {
+                let rockR: Float
+                switch p.kind {
+                case .metalCube:
+                    // Visual sphere is huge; use a tighter rock probe or balls die on spawn.
+                    rockR = 0.35
+                case .grenade, .grapeLob, .discoBall, .pinkGlob, .jamBall, .fireball:
+                    rockR = 0.45
+                default:
+                    rockR = 0.18
                 }
-                p.life = 0
-                projectiles[i] = p
-                continue
+                if hitsRock(next, radius: rockR) {
+                    if p.kind == .grenade {
+                        detonateGrenade(at: next, blast: p.blast, power: max(p.damage, 0.01))
+                    } else if p.kind == .grapeLob {
+                        detonateGrapeLob(at: next, blast: p.blast, damage: p.damage, fromPlayer: p.fromPlayer)
+                    } else if p.kind == .fireball {
+                        landFireball(at: next, damage: p.damage)
+                    } else if p.kind == .pinkGlob {
+                        spawnPinkSplat(at: next)
+                        spawnHitSpark(at: next)
+                    } else if p.kind == .jamBall {
+                        spawnJamSplat(at: next)
+                        spawnHitSpark(at: next)
+                    } else if p.kind == .metalCube {
+                        spawnHitSpark(at: next)
+                    } else if p.kind == .discoBall {
+                        if !p.fromPlayer {
+                            applyDiscoSplash(at: next)
+                        }
+                        spawnHitSpark(at: next)
+                    } else if p.kind == .banana, p.gravity > 0 {
+                        // Boulder strike still arms the nuke — a spark-only fizzle never damages the base.
+                        let ground = sampler.height(x: next.x, z: next.z)
+                        let hit = SIMD3(next.x, max(ground, next.y), next.z)
+                        p.node.simdPosition = hit
+                        detonateAirstrikeBanana(at: hit, blast: max(6, p.blast))
+                    } else {
+                        spawnHitSpark(at: next)
+                    }
+                    p.life = 0
+                    projectiles[i] = p
+                    continue
+                }
             }
             if p.kind == .grenade {
                 // Whole banana tumbles toward the target.
@@ -2938,6 +3454,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 p.node.eulerAngles.z += CGFloat(dt * 11)
                 let wobble = 1 + 0.12 * sin(p.life * 14)
                 p.node.scale = SCNVector3(wobble * 1.15, 1 / wobble, wobble)
+            } else if p.kind == .metalCube {
+                // Slow tumble so the chrome facets catch light.
+                p.node.eulerAngles.x += CGFloat(dt * 6)
+                p.node.eulerAngles.y += CGFloat(dt * 9)
             } else if p.kind == .zombie {
                 p.node.eulerAngles.y += CGFloat(dt * 10)
                 if simd_length(p.velocity) > 0.01 {
@@ -2976,6 +3496,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 // Tail peels always fly to the landing marker / ground — no mid-air unit pops
                 // (that made ground lobs early-detonate on tall bases while air drops felt stronger).
                 if projectiles[pi].kind == .grenade { continue }
+                // Airstrike nukes arm on the ground. The brutalist mothership's hit sphere
+                // reaches the drop height, so a hull test was popping them as gun bananas.
+                if projectiles[pi].kind == .banana, projectiles[pi].gravity > 0 { continue }
+                if projectiles[pi].ignoreHitsFor > 0 { continue }
+                // Ally scrap / pack rounds must not eat their own hull on spawn.
+                if (projectiles[pi].kind == .metalCube
+                    || projectiles[pi].kind == .jamBall
+                    || projectiles[pi].kind == .discoBall),
+                   units[ui].faction == .friendly
+                {
+                    continue
+                }
                 let a = projectiles[pi].node.simdPosition
                 let hitCenter = unitHitCenter(units[ui])
                 let hitR = unitHitRadius(units[ui], grenade: false)
@@ -2985,6 +3517,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 }
                 if projectiles[pi].kind == .jamBall {
                     effectiveR = max(effectiveR, MissionConfig.jamBallHitRadius)
+                }
+                if projectiles[pi].kind == .metalCube {
+                    effectiveR = max(effectiveR, MissionConfig.metalCubeHitRadius)
                 }
                 if distance_squared(a, hitCenter) < effectiveR * effectiveR {
                     if projectiles[pi].kind == .zombie {
@@ -3002,6 +3537,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                         damageUnit(ui, amount: dmg, at: a)
                         if projectiles[pi].kind == .jamBall {
                             spawnJamSplat(at: a)
+                        } else if projectiles[pi].kind == .metalCube {
+                            spawnHitSpark(at: a)
                         }
                     }
                     projectiles[pi].life = 0
@@ -3083,11 +3620,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let s = max(1, u.baseScale)
         switch u.role {
         case .recycler:
-            // Sky Sentinel / Banana Palace — mid of full AABB so the whole fortress is shootable.
-            if u.assaultPad == .skySentinel || u.faction == .friendly {
-                return meshHitCenter(u.node)
-            }
-            return u.node.simdPosition + SIMD3(0, 3.2, 0)
+            // Full mesh AABB — Citadel / Palace / Sentinel all track their hull.
+            return meshHitCenter(u.node)
         case .tower:
             // Midpoint of the whole mesh so the full turret is shootable.
             return meshHitCenter(u.node)
@@ -3102,11 +3636,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let s = max(1, u.baseScale)
         switch u.role {
         case .recycler:
-            if u.assaultPad == .skySentinel || u.faction == .friendly {
-                let r = meshHitRadius(u.node)
-                return grenade ? r * 1.1 : r
-            }
-            return grenade ? 11.0 : 9.5
+            let r = meshHitRadius(u.node)
+            return grenade ? r * 1.1 : r
         case .tower:
             // Cover the full AABB (pink + disco are both huge scaled Meshy guns).
             let r = meshHitRadius(u.node)
@@ -3120,17 +3651,27 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     /// Solid footprint for driving collision (larger than gun hit spheres).
     private func unitBodyRadius(_ u: UnitState) -> Float {
+        if u.isBagBros || u.isScrapMothership {
+            let (minB, maxB) = u.node.boundingBox
+            let sx = max(0.01, Float(u.node.scale.x))
+            let dx = Float(maxB.x - minB.x) * sx
+            let dz = Float(maxB.z - minB.z) * sx
+            let meshR = 0.42 * max(dx, dz)
+            return u.isScrapMothership ? max(3.8, meshR) : max(2.4, meshR)
+        }
         let s = max(1, u.baseScale)
         switch u.role {
         case .recycler:
+            let (minB, maxB) = u.node.boundingBox
+            let sx = max(0.01, Float(u.node.scale.x))
+            let dx = Float(maxB.x - minB.x) * sx
+            let dz = Float(maxB.z - minB.z) * sx
+            let meshR = 0.48 * max(dx, dz)
+            // Palace / Sentinel stay chunky; Citadel pads follow the smaller hull.
             if u.assaultPad == .skySentinel || u.faction == .friendly {
-                let (minB, maxB) = u.node.boundingBox
-                let sx = max(0.01, Float(u.node.scale.x))
-                let dx = Float(maxB.x - minB.x) * sx
-                let dz = Float(maxB.z - minB.z) * sx
-                return max(12, 0.48 * max(dx, dz))
+                return max(12, meshR)
             }
-            return 8.5
+            return max(5.5, meshR)
         case .tower:
             let (minB, maxB) = u.node.boundingBox
             let sx = max(0.01, Float(u.node.scale.x))
@@ -3145,15 +3686,22 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func unitBodyHeight(_ u: UnitState) -> Float {
+        if u.isBagBros || u.isScrapMothership {
+            let (minB, maxB) = u.node.boundingBox
+            let sy = max(0.01, Float(u.node.scale.y))
+            let h = Float(maxB.y - minB.y) * sy
+            return u.isScrapMothership ? max(4.5, h * 0.9) : max(2.2, h * 0.9)
+        }
         let s = max(1, u.baseScale)
         switch u.role {
         case .recycler:
+            let (minB, maxB) = u.node.boundingBox
+            let sy = max(0.01, Float(u.node.scale.y))
+            let h = Float(maxB.y - minB.y) * sy * 0.95
             if u.assaultPad == .skySentinel || u.faction == .friendly {
-                let (minB, maxB) = u.node.boundingBox
-                let sy = max(0.01, Float(u.node.scale.y))
-                return max(12, Float(maxB.y - minB.y) * sy * 0.95)
+                return max(12, h)
             }
-            return 9
+            return max(6, h)
         case .tower: return 8
         case .hover: return 2.2 * s
         case .tank: return 2.4 * s
@@ -3483,6 +4031,324 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     debrisRng.nextFloat(in: -6 ... 6)
                 )
             ))
+        }
+    }
+
+    // MARK: - Scrap yard build
+
+    private func openBuildMenu() {
+        buildMenuOpen = true
+        buildMenuCraft = .bagBros
+        buildMenuFlash = nil
+        buildMenuFlashTimer = 0
+        velocityXZ = .zero
+        speed = 0
+        grenadeCharge = 0
+        grenadeMarker.isHidden = true
+        showBuildMenuShowroom()
+    }
+
+    private func closeBuildMenu() {
+        buildMenuOpen = false
+        buildMenuFlash = nil
+        buildMenuFlashTimer = 0
+        clearBuildMenuPreview()
+    }
+
+    private func flashBuildMenu(_ text: String) {
+        buildMenuFlash = text
+        buildMenuFlashTimer = 1.6
+    }
+
+    private func cycleBuildMenuSelection(_ delta: Int) {
+        let all = ScrapCraftKind.allCases
+        guard let idx = all.firstIndex(of: buildMenuCraft) else { return }
+        let next = (idx + delta + all.count) % all.count
+        buildMenuCraft = all[next]
+    }
+
+    private func liveCount(for craft: ScrapCraftKind) -> Int {
+        switch craft {
+        case .bagBros:
+            return units.filter { $0.alive && $0.isBagBros }.count
+        case .mothership:
+            return units.filter { $0.alive && $0.isScrapMothership }.count
+        }
+    }
+
+    private func tryConfirmScrapBuild() {
+        let craft = buildMenuCraft
+        if scrapBuildJob != nil {
+            flashBuildMenu("FACTORY BUSY")
+            return
+        }
+        if liveCount(for: craft) >= craft.liveCap {
+            flashBuildMenu("\(craft.displayName) CAP")
+            return
+        }
+        guard score >= craft.scrapCost else {
+            flashBuildMenu("NEED \(craft.scrapCost) SCRAP")
+            return
+        }
+        score -= craft.scrapCost
+        let duration = craft.buildSeconds
+        scrapBuildJob = (craft, duration, duration)
+        scrapBuildProgress = 0
+        scrapBuildLabel = craft.displayName
+        closeBuildMenu()
+        bannerOverlay = "BUILDING \(craft.displayName)"
+        bannerTimer = 1.8
+    }
+
+    private func updateScrapBuild(dt: Float) {
+        guard var job = scrapBuildJob else { return }
+        job.remaining -= dt
+        if job.remaining <= 0 {
+            scrapBuildJob = nil
+            scrapBuildProgress = nil
+            scrapBuildLabel = nil
+            completeScrapBuild(job.craft)
+            return
+        }
+        scrapBuildJob = job
+        scrapBuildProgress = 1 - (job.remaining / max(0.001, job.duration))
+        scrapBuildLabel = job.craft.displayName
+    }
+
+    private func completeScrapBuild(_ craft: ScrapCraftKind) {
+        switch craft {
+        case .bagBros:
+            spawnBagBrosAlly()
+        case .mothership:
+            spawnScrapMothershipAlly()
+        }
+        scrapReadyLine = craft.readyMessage
+        scrapReadyVisible = true
+        scrapReadyHalfCyclesLeft = MissionConfig.scrapReadyBlinkCount * 2
+        scrapReadyBlinkTimer = MissionConfig.scrapReadyBlinkHalf
+        bannerOverlay = craft.readyMessage
+        bannerTimer = 1.2
+    }
+
+    private func updateScrapReadyBlink(dt: Float) {
+        guard scrapReadyHalfCyclesLeft > 0 else {
+            if scrapReadyLine != nil {
+                scrapReadyLine = nil
+                scrapReadyVisible = false
+            }
+            return
+        }
+        scrapReadyBlinkTimer -= dt
+        guard scrapReadyBlinkTimer <= 0 else { return }
+        scrapReadyBlinkTimer = MissionConfig.scrapReadyBlinkHalf
+        scrapReadyVisible.toggle()
+        scrapReadyHalfCyclesLeft -= 1
+        if scrapReadyHalfCyclesLeft <= 0 {
+            scrapReadyLine = nil
+            scrapReadyVisible = false
+        }
+    }
+
+    private func spawnBagBrosAlly() {
+        let player = tank.simdPosition
+        let fwd = Math.forwardXZ(yaw: yaw)
+        let right = SIMD3(fwd.z, 0, -fwd.x)
+        let xz = SIMD2(
+            player.x + fwd.x * 14 + right.x * -6,
+            player.z + fwd.z * 14 + right.z * -6
+        )
+        let before = units.count
+        spawnTank(
+            kind: .bagBros,
+            faction: .friendly,
+            at: xz,
+            home: SIMD2(player.x, player.z),
+            scale: MissionConfig.bagBrosSpawnScale,
+            menace: 0
+        )
+        if units.count > before {
+            units[units.count - 1].isBagBros = true
+            units[units.count - 1].alerted = true
+            units[units.count - 1].heading = yaw
+            units[units.count - 1].displayName = ScrapCraftKind.bagBros.displayName
+        }
+    }
+
+    private func spawnScrapMothershipAlly() {
+        let player = tank.simdPosition
+        let fwd = Math.forwardXZ(yaw: yaw)
+        let right = SIMD3(fwd.z, 0, -fwd.x)
+        let xz = SIMD2(
+            player.x + fwd.x * 18 + right.x * 8,
+            player.z + fwd.z * 18 + right.z * 8
+        )
+        let before = units.count
+        spawnTank(
+            kind: .mothership,
+            faction: .friendly,
+            at: xz,
+            home: SIMD2(player.x, player.z),
+            scale: MissionConfig.mothershipSpawnScale,
+            menace: 0
+        )
+        if units.count > before {
+            // Strip pad-base bob / sniper orbs — this is a mobile scrap craft.
+            let node = units[units.count - 1].node
+            node.removeAllActions()
+            node.enumerateHierarchy { child, _ in
+                if child.name?.hasPrefix("sniperOrb") == true
+                    || child.name == "recyclerTurret"
+                {
+                    child.removeFromParentNode()
+                }
+                child.removeAllActions()
+            }
+            units[units.count - 1].isScrapMothership = true
+            units[units.count - 1].alerted = true
+            units[units.count - 1].heading = yaw
+            units[units.count - 1].displayName = ScrapCraftKind.mothership.displayName
+            units[units.count - 1].role = .hover
+        }
+    }
+
+    private func showBuildMenuShowroom() {
+        clearBuildMenuPreview()
+        caveShopHiddenWorld.removeAll()
+        for child in scene.rootNode.childNodes where child !== cameraNode {
+            guard !child.isHidden else { continue }
+            child.isHidden = true
+            caveShopHiddenWorld.append(child)
+        }
+        for name in ["sky", "skyNear", "planet", "moon"] {
+            if let n = cameraNode.childNode(withName: name, recursively: false), !n.isHidden {
+                n.isHidden = true
+                caveShopHiddenWorld.append(n)
+            }
+        }
+        scene.background.contents = NSColor.black
+        if let cam = cameraNode.camera, caveShopSavedExposure == nil {
+            caveShopSavedExposure = (
+                adapt: cam.wantsExposureAdaptation,
+                minE: cam.minimumExposure,
+                maxE: cam.maximumExposure,
+                offset: cam.exposureOffset,
+                hdr: cam.wantsHDR
+            )
+            cam.wantsExposureAdaptation = false
+            cam.minimumExposure = 0
+            cam.maximumExposure = 0
+            cam.exposureOffset = 0
+        }
+
+        let root = SCNNode()
+        root.name = "buildMenuPreviewRoot"
+
+        let card = SCNPlane(width: 48, height: 30)
+        let cardMat = SCNMaterial()
+        cardMat.lightingModel = .constant
+        cardMat.diffuse.contents = NSColor.black
+        cardMat.isDoubleSided = true
+        card.materials = [cardMat]
+        let cardNode = SCNNode(geometry: card)
+        cardNode.position = SCNVector3(0, 0, -3.4)
+        cardNode.categoryBitMask = 0
+        root.addChildNode(cardNode)
+
+        let mask = CaveBuilder.shopPrizeLightCategory
+        let crafts = ScrapCraftKind.allCases
+        // Match dual HUD cards — close pedestals, pulled back so they fit each frame.
+        let xOffsets: [Float] = [-0.78, 0.78]
+        buildMenuPreviewSpins = []
+        for (i, craft) in crafts.enumerated() {
+            let craftNode = EnemyModelLoader.loadScrapCraft(craft)
+                ?? FruitTankBuilder.make(craft == .mothership ? .mothership : .bagBros, menace: 0)
+            // Strip citadel/pad extras from scrap mothership preview.
+            if craft == .mothership {
+                craftNode.enumerateHierarchy { child, _ in
+                    if child.name?.hasPrefix("sniperOrb") == true
+                        || child.name == "recyclerTurret"
+                    {
+                        child.removeFromParentNode()
+                    }
+                    child.removeAllActions()
+                }
+            }
+            let holder = SCNNode()
+            holder.name = "scrapPedestal\(i)"
+            holder.addChildNode(craftNode)
+            let (minB, maxB) = holder.boundingBox
+            holder.pivot = SCNMatrix4MakeTranslation(
+                (minB.x + maxB.x) * 0.5,
+                (minB.y + maxB.y) * 0.5,
+                (minB.z + maxB.z) * 0.5
+            )
+            let size = SIMD3(
+                Float(maxB.x - minB.x),
+                Float(maxB.y - minB.y),
+                Float(maxB.z - minB.z)
+            )
+            // Fit the on-screen silhouette (not depth) so long hulls don't blow the card.
+            let screenSpan = max(size.x, size.y)
+            if screenSpan > 0.01 {
+                let s = craft.previewTarget / screenSpan
+                holder.scale = SCNVector3(s, s, s)
+            }
+            let x = i < xOffsets.count ? xOffsets[i] : 0
+            holder.position = SCNVector3(x, 0.08, -3.15)
+            holder.eulerAngles.y = CGFloat(i == 0 ? 0.55 : -0.55)
+            craftNode.enumerateHierarchy { node, _ in
+                node.categoryBitMask = mask
+            }
+            holder.categoryBitMask = mask
+            root.addChildNode(holder)
+            buildMenuPreviewSpins.append(holder)
+        }
+
+        let key = SCNNode()
+        key.light = SCNLight()
+        key.light?.type = .directional
+        key.light?.intensity = 720
+        key.light?.color = NSColor(calibratedRed: 1.0, green: 0.96, blue: 0.88, alpha: 1)
+        key.light?.categoryBitMask = mask
+        key.eulerAngles = SCNVector3(-0.85, 0.55, 0)
+        root.addChildNode(key)
+
+        let fill = SCNNode()
+        fill.light = SCNLight()
+        fill.light?.type = .ambient
+        fill.light?.intensity = 180
+        fill.light?.color = NSColor(calibratedRed: 0.55, green: 0.55, blue: 0.58, alpha: 1)
+        fill.light?.categoryBitMask = mask
+        root.addChildNode(fill)
+
+        cameraNode.addChildNode(root)
+        buildMenuPreview = root
+    }
+
+    private func clearBuildMenuPreview() {
+        buildMenuPreview?.removeFromParentNode()
+        buildMenuPreview = nil
+        buildMenuPreviewSpins = []
+        if caveShopPrize == nil {
+            for n in caveShopHiddenWorld {
+                n.isHidden = false
+            }
+            caveShopHiddenWorld.removeAll()
+            if let saved = caveShopSavedExposure, let cam = cameraNode.camera {
+                cam.wantsExposureAdaptation = saved.adapt
+                cam.minimumExposure = saved.minE
+                cam.maximumExposure = saved.maxE
+                cam.exposureOffset = saved.offset
+                cam.wantsHDR = saved.hdr
+            }
+            caveShopSavedExposure = nil
+        }
+    }
+
+    private func updateBuildMenuPreview(dt: Float) {
+        let rate = CGFloat(MissionConfig.scrapYardSpinRate)
+        for spin in buildMenuPreviewSpins {
+            spin.eulerAngles.y += rate * CGFloat(dt)
         }
     }
 
@@ -4912,8 +5778,6 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func updateAirstrike(dt: Float, input: GameInputState, allowPaint: Bool) {
-        airstrikeCool = max(0, airstrikeCool - dt)
-
         if airstrikeDropsLeft > 0 {
             airstrikeDropCool -= dt
             refreshAirstrikeCallsign()
@@ -4943,7 +5807,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             return
         }
 
-        let canPaint = airstrikeDropsLeft <= 0 && (airstrikeCool <= 0 || airstrikeTokens > 0)
+        // Token-limited only — no cooldown refresh.
+        let canPaint = airstrikeDropsLeft <= 0 && airstrikeTokens > 0
         if input.airstrikeHeld, canPaint, !input.grenadeHeld {
             airstrikeCharge = min(1, airstrikeCharge + dt / MissionConfig.airstrikeHold)
             if airstrikeCharge >= 1 {
@@ -4968,12 +5833,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         airstrikeCallsign = MissionConfig.airstrikeInboundCallsign
             .replacingOccurrences(of: "{n}", with: "5")
         airstrikeBannerLife = MissionConfig.airstrikeInboundDelay + 4
-        // Cave tokens skip the 60s lock; otherwise start cooldown.
-        if airstrikeCool > 0 {
-            airstrikeTokens = max(0, airstrikeTokens - 1)
-        } else {
-        airstrikeCool = MissionConfig.airstrikeCooldown
-        }
+        airstrikeTokens = max(0, airstrikeTokens - 1)
+        airstrikeCool = 0
         airstrikeDropsLeft = MissionConfig.airstrikeBombs
         airstrikeDropIndex = 0
         airstrikeDropCool = MissionConfig.airstrikeInboundDelay
@@ -5541,8 +6402,99 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         )
     }
 
+    /// World muzzle just past a scrap craft's local +Z nose.
+    private func scrapCraftMuzzle(
+        _ u: UnitState,
+        forward: SIMD3<Float>,
+        heightFrac: Float,
+        nosePad: Float
+    ) -> SIMD3<Float> {
+        let node = u.node
+        let (minB, maxB) = node.boundingBox
+        let local = SIMD3(
+            Float(minB.x + maxB.x) * 0.5,
+            Float(minB.y) + Float(maxB.y - minB.y) * heightFrac,
+            Float(maxB.z)
+        )
+        return node.simdConvertPosition(local, to: nil) + forward * nosePad
+    }
+
+    /// Giant chrome spheres from scrap-yard Bag Bros (nose gun).
+    private func spawnMetalCube(origin: SIMD3<Float>, dir: SIMD3<Float>) {
+        let r = MissionConfig.metalCubeRadius
+        let root = SCNNode()
+        root.name = "metalCube"
+
+        let ball = SCNSphere(radius: CGFloat(r))
+        ball.segmentCount = 20
+        let mat = SCNMaterial()
+        mat.lightingModel = .physicallyBased
+        mat.diffuse.contents = NSColor(calibratedRed: 0.78, green: 0.8, blue: 0.84, alpha: 1)
+        mat.metalness.contents = NSNumber(value: 0.88)
+        mat.roughness.contents = NSNumber(value: 0.22)
+        // Keep them lit without an IBL — pure chrome goes black under lunar key.
+        mat.emission.contents = NSColor(calibratedRed: 0.7, green: 0.72, blue: 0.76, alpha: 1)
+        mat.emission.intensity = 0.85
+        ball.materials = [mat]
+        root.addChildNode(SCNNode(geometry: ball))
+
+        let rim = NSColor(calibratedRed: 0.95, green: 0.96, blue: 0.98, alpha: 1)
+        for i in 0..<8 {
+            let nub = SCNSphere(radius: CGFloat(r * 0.14))
+            nub.segmentCount = 8
+            let nm = SCNMaterial()
+            nm.lightingModel = .constant
+            nm.diffuse.contents = rim
+            nm.emission.contents = rim
+            nm.emission.intensity = 0.85
+            nub.materials = [nm]
+            let n = SCNNode(geometry: nub)
+            let a = Float(i) / 8 * (.pi * 2)
+            n.position = SCNVector3(sin(a) * r * 0.85, cos(a * 1.4) * r * 0.45, cos(a) * r * 0.85)
+            root.addChildNode(n)
+        }
+
+        var shootDir = dir
+        if length_squared(shootDir) < 0.001 {
+            shootDir = SIMD3(0, 0, 1)
+        } else {
+            shootDir = normalize(shootDir)
+        }
+        // Start a hair past the muzzle so the fat sphere clears the nose.
+        root.simdPosition = origin + shootDir * (r + 0.25)
+        scene.rootNode.addChildNode(root)
+        projectiles.append(
+            ProjectileState(
+                node: root,
+                velocity: shootDir * MissionConfig.metalCubeSpeed,
+                life: 3.6,
+                fromPlayer: true,
+                kind: .metalCube,
+                gravity: 0,
+                blast: 0,
+                damage: MissionConfig.metalCubeDamage,
+                ignoreHitsFor: 0.2
+            )
+        )
+    }
+
     /// Purple jam globs from RASPBERRY BRIGADE warships.
     private func spawnPurpleJamBall(origin: SIMD3<Float>, dir: SIMD3<Float>) {
+        spawnJamBall(
+            origin: origin,
+            dir: dir,
+            fromPlayer: true,
+            speed: MissionConfig.jamBallSpeed
+        )
+    }
+
+    /// Direct jam ball — ally pack or enemy Citadel turret.
+    private func spawnJamBall(
+        origin: SIMD3<Float>,
+        dir: SIMD3<Float>,
+        fromPlayer: Bool,
+        speed: Float
+    ) {
         let jam = NSColor(calibratedRed: 0.62, green: 0.08, blue: 0.78, alpha: 1)
         let hot = NSColor(calibratedRed: 0.85, green: 0.25, blue: 0.95, alpha: 1)
         let root = SCNNode()
@@ -5586,13 +6538,142 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         projectiles.append(
             ProjectileState(
                 node: root,
-                velocity: dir * MissionConfig.jamBallSpeed,
+                velocity: dir * speed,
                 life: 3.4,
-                fromPlayer: true,
+                fromPlayer: fromPlayer,
                 kind: .jamBall,
                 gravity: 0,
                 blast: 0,
                 damage: MissionConfig.jamBallDamage
+            )
+        )
+    }
+
+    /// Arcing jam blob from Citadel pads (grape-lob physics, jam look/damage).
+    private func spawnJamLob(origin: SIMD3<Float>, target: SIMD3<Float>, fromPlayer: Bool) {
+        let to = target - origin
+        let horiz = length(SIMD2(to.x, to.z))
+        let flight = Math.clamp(horiz / MissionConfig.grapeLobSpeed, 0.85, 2.8)
+        let g = MissionConfig.grapeLobGravity
+        var vel = SIMD3(to.x / flight, 0, to.z / flight)
+        vel.y = (to.y + 0.5 * g * flight * flight) / flight
+
+        let jam = NSColor(calibratedRed: 0.62, green: 0.08, blue: 0.78, alpha: 1)
+        let hot = NSColor(calibratedRed: 0.85, green: 0.25, blue: 0.95, alpha: 1)
+        let root = SCNNode()
+        root.name = "jamLob"
+        let body = SCNSphere(radius: 0.55)
+        body.segmentCount = 14
+        let mat = SCNMaterial()
+        mat.lightingModel = .physicallyBased
+        mat.diffuse.contents = jam
+        mat.emission.contents = hot
+        mat.emission.intensity = 1.1
+        mat.roughness.contents = NSNumber(value: 0.45)
+        body.materials = [mat]
+        root.addChildNode(SCNNode(geometry: body))
+
+        for i in 0..<5 {
+            let drop = SCNSphere(radius: 0.16)
+            drop.segmentCount = 8
+            let dm = SCNMaterial()
+            dm.lightingModel = .constant
+            dm.diffuse.contents = hot
+            dm.emission.contents = jam
+            dm.emission.intensity = 1.0
+            drop.materials = [dm]
+            let n = SCNNode(geometry: drop)
+            let a = Float(i) / 5 * (.pi * 2)
+            n.position = SCNVector3(sin(a) * 0.42, cos(a * 1.4) * 0.25, cos(a) * 0.42)
+            root.addChildNode(n)
+        }
+
+        root.simdPosition = origin
+        scene.rootNode.addChildNode(root)
+        projectiles.append(
+            ProjectileState(
+                node: root,
+                velocity: vel,
+                life: flight + 1.4,
+                fromPlayer: fromPlayer,
+                kind: .grapeLob,
+                gravity: g,
+                blast: MissionConfig.recyclerJamLobBlast,
+                damage: MissionConfig.recyclerJamLobDamage
+            )
+        )
+    }
+
+    /// Scrap mothership funk-bomb laser — drops onto a target, peels on impact.
+    private func spawnFunkBombLaser(origin: SIMD3<Float>, target: SIMD3<Float>) {
+        let ground = sampler.height(x: target.x, z: target.z)
+        let land = SIMD3(target.x, ground + 0.15, target.z)
+        let to = land - origin
+        let horiz = length(SIMD2(to.x, to.z))
+        let flight = Math.clamp(max(horiz, abs(to.y)) / 32, 0.4, 1.9)
+        let g: Float = 48
+        var vel = SIMD3(to.x / flight, 0, to.z / flight)
+        vel.y = (to.y + 0.5 * g * flight * flight) / flight
+
+        let root = SCNNode()
+        root.name = "funkBomb"
+
+        // Neon laser pillar — disco pink / cyan stack.
+        let beam = SCNCylinder(radius: 0.22, height: 2.8)
+        let hot = NSColor(calibratedRed: 1.0, green: 0.2, blue: 0.85, alpha: 1)
+        let cyan = NSColor(calibratedRed: 0.25, green: 0.95, blue: 1.0, alpha: 1)
+        let bm = SCNMaterial()
+        bm.lightingModel = .constant
+        bm.diffuse.contents = hot
+        bm.emission.contents = cyan
+        bm.emission.intensity = 1.4
+        beam.materials = [bm]
+        let beamNode = SCNNode(geometry: beam)
+        beamNode.eulerAngles.x = .pi / 2
+        root.addChildNode(beamNode)
+
+        let tip = SCNSphere(radius: 0.42)
+        tip.segmentCount = 12
+        let tm = SCNMaterial()
+        tm.lightingModel = .constant
+        tm.diffuse.contents = cyan
+        tm.emission.contents = hot
+        tm.emission.intensity = 1.6
+        tip.materials = [tm]
+        let tipNode = SCNNode(geometry: tip)
+        tipNode.position = SCNVector3(0, 0, 1.5)
+        root.addChildNode(tipNode)
+
+        for i in 0..<4 {
+            let ring = SCNTorus(ringRadius: 0.55, pipeRadius: 0.05)
+            let rm = SCNMaterial()
+            rm.lightingModel = .constant
+            rm.diffuse.contents = i % 2 == 0 ? hot : cyan
+            rm.emission.contents = i % 2 == 0 ? cyan : hot
+            rm.emission.intensity = 1.1
+            ring.materials = [rm]
+            let n = SCNNode(geometry: ring)
+            n.position = SCNVector3(0, 0, CGFloat(i) * 0.55 - 0.7)
+            n.eulerAngles.x = .pi / 2
+            root.addChildNode(n)
+        }
+
+        root.simdPosition = origin
+        if length_squared(to) > 0.001 {
+            root.simdLook(at: land, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, 1))
+        }
+        scene.rootNode.addChildNode(root)
+        projectiles.append(
+            ProjectileState(
+                node: root,
+                velocity: vel,
+                life: flight + 0.5,
+                fromPlayer: true,
+                kind: .grenade,
+                gravity: g,
+                blast: MissionConfig.grenadeBlast * MissionConfig.mothershipFunkBombBlastMult,
+                damage: 1,
+                ignoreHitsFor: 0.12
             )
         )
     }
@@ -6280,6 +7361,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         controlMode = .onFoot
         vehicleName = "SPACEMAN"
         sprinting = false
+        verticalVelocity = 0
+        onGround = true
         cameraMode = .chase
         gunPitch = 0
         velocityXZ = .zero
@@ -6289,15 +7372,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         sniperZoomed = false
         sniperAmmo = MissionConfig.sniperAmmoMax
         shake = max(shake, 0.18)
-        bannerOverlay = "EJECT"
-        bannerTimer = 1.2
     }
 
     private func tryBoardTank() {
         guard controlMode == .onFoot, let s = spaceman else { return }
         let d = length(SIMD2(s.simdPosition.x - parkedTankPos.x, s.simdPosition.z - parkedTankPos.z))
         guard d < MissionConfig.boardRange else {
-            interactionPrompt = "E  BOARD  (NEAR TANK)"
+            interactionPrompt = "BOARD (E)  ·  NEAR TANK"
             return
         }
         boardTank()
@@ -6322,9 +7403,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             self.vehicleName = "TANK"
             self.sniperZoomed = false
             self.gunPitch = 0
+            self.sprinting = false
+            self.verticalVelocity = 0
+            self.onGround = true
             self.shake = max(self.shake, 0.12)
-            self.bannerOverlay = "BOARD"
-            self.bannerTimer = 1.0
         }
     }
 
@@ -6341,6 +7423,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         gunPitch += input.mouseDelta.y * 0.0036 * lookScale
         gunPitch = Math.clamp(gunPitch, sniperZoomed ? -0.55 : -0.35, sniperZoomed ? 0.62 : 0.45)
 
+        // Double-tap W to run (same as tank sprint).
+        noteThrottleTap(forwardHeld: input.forward && !sniperZoomed)
+
         let strafe: Float = (input.steerRight ? 1 : 0) - (input.steerLeft ? 1 : 0)
         let throttle: Float = (input.forward ? 1 : 0) - (input.reverse ? 1 : 0)
         // While scoped, stay planted — walk is tiny creep only.
@@ -6353,7 +7438,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             wish.x /= wishLen
             wish.z /= wishLen
         }
-        let maxSpeed = MissionConfig.footSpeed * moveScale
+        let baseSpeed = sprinting ? MissionConfig.footSprintSpeed : MissionConfig.footSpeed
+        let maxSpeed = baseSpeed * moveScale
         let wishVel = wish * maxSpeed
         let rate: Float = wishLen > 0.01 ? 55 : 80
         velocityXZ = Math.approach(velocityXZ, wishVel, maxDelta: rate * dt)
@@ -6371,19 +7457,46 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         pos.x = Math.clamp(pos.x, -half, half)
         pos.z = Math.clamp(pos.z, -half, half)
         let ground = sampler.height(x: pos.x, z: pos.z)
-        pos.y = ground
+
+        // Shift — low-G space leap (Space stays fire / laser).
+        if onGround, !sniperZoomed, input.jump {
+            verticalVelocity = MissionConfig.footJumpImpulse
+            onGround = false
+            let horiz = length(velocityXZ)
+            if horiz > 0.05 {
+                velocityXZ *= MissionConfig.footLeapHorizontalBoost
+            } else if wishLen > 0.01 {
+                velocityXZ = SIMD3(wish.x, 0, wish.z) * MissionConfig.footSpeed * 0.9
+            } else {
+                velocityXZ = SIMD3(forward.x, 0, forward.z) * MissionConfig.footSpeed * 0.65
+            }
+        }
+
+        if onGround {
+            pos.y = ground
+            verticalVelocity = 0
+        } else {
+            verticalVelocity -= MissionConfig.footGravity * dt
+            pos.y += verticalVelocity * dt
+            if pos.y <= ground {
+                pos.y = ground
+                verticalVelocity = 0
+                onGround = true
+            }
+        }
+
         s.simdPosition = pos
         s.simdLook(at: pos + forward, up: SIMD3(0, 1, 0), localFront: SIMD3(0, 0, 1))
 
         let moving = speed > 0.35
-        let gaitScale = Math.clamp(speed / max(0.1, MissionConfig.footSpeed), 0.55, 1.35)
-        SpacemanLoader.setWalking(s, walking: moving && !sniperZoomed, speedScale: gaitScale)
+        let gaitScale = Math.clamp(speed / max(0.1, baseSpeed), 0.55, 1.45)
+        SpacemanLoader.setWalking(s, walking: moving && !sniperZoomed && onGround, speedScale: gaitScale)
 
         let boardDist = length(SIMD2(pos.x - parkedTankPos.x, pos.z - parkedTankPos.z))
         if boardDist < MissionConfig.boardRange {
-            interactionPrompt = "E  BOARD"
+            interactionPrompt = "BOARD (E)"
         } else if let near = nearestCaveMouth(to: pos), near.d < MissionConfig.caveEnterRadius + 1.5 {
-            interactionPrompt = near.looted ? "CAVE  EMPTY" : "E  ENTER CAVE"
+            interactionPrompt = near.looted ? "CAVE EMPTY" : "ENTER CAVE (E)"
         }
     }
 
@@ -6447,7 +7560,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         vehicleName = "CAVE"
         bannerOverlay = nil
         bannerTimer = 0
-        interactionPrompt = caves[index].looted ? "L  LEAVE" : "E  TAKE   ·   L  LEAVE"
+        interactionPrompt = caves[index].looted ? "LEAVE (L)" : "TAKE (E)  ·  LEAVE (L)"
         if !caves[index].looted {
             presentCaveShopPrize(site.loot)
         }
@@ -6464,7 +7577,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             child.isHidden = true
             caveShopHiddenWorld.append(child)
         }
-        for name in ["sky", "planet"] {
+        for name in ["sky", "skyNear", "planet", "moon"] {
             if let n = cameraNode.childNode(withName: name, recursively: false), !n.isHidden {
                 n.isHidden = true
                 caveShopHiddenWorld.append(n)
@@ -6578,12 +7691,12 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         let looted = caves[idx].looted
         if looted {
-            interactionPrompt = "L  LEAVE"
+            interactionPrompt = "LEAVE (L)"
             if input.leavePressed || input.takePressed {
                 exitCave(tookLoot: false)
             }
         } else {
-            interactionPrompt = "E  TAKE   ·   L  LEAVE"
+            interactionPrompt = "TAKE (E)  ·  LEAVE (L)"
             if input.takePressed {
                 takeCaveLoot(idx)
             } else if input.leavePressed {
@@ -7258,7 +8371,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             let maxD: Float
             switch u.role {
             case .recycler:
-                maxD = u.assaultPad == .skySentinel ? 36 : 22
+                maxD = max(18, meshHitRadius(u.node) * 0.9)
             case .tower:
                 // Large disco / rosechrome meshes need a wide lock window.
                 maxD = u.towerWeapon == .discoBall ? 22 : 14
@@ -7280,4 +8393,65 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
 private func mix(_ a: SIMD3<Float>, _ b: SIMD3<Float>, t: Float) -> SIMD3<Float> {
     a + (b - a) * t
+}
+
+/// Bilinear luminance samples from an equirect moon map (v = 0 at north pole).
+private struct MoonHeightSampler {
+    private let width: Int
+    private let height: Int
+    private let bytesPerRow: Int
+    private let pixels: [UInt8]
+
+    init(image: NSImage) {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            width = 1
+            height = 1
+            bytesPerRow = 4
+            pixels = [0, 0, 0, 255]
+            return
+        }
+        width = cg.width
+        height = cg.height
+        bytesPerRow = width * 4
+        var buf = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        if let ctx = CGContext(
+            data: &buf,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) {
+            // Match NSImage top-left (north) to buffer row 0.
+            ctx.translateBy(x: 0, y: CGFloat(height))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        pixels = buf
+    }
+
+    func luminance(u: Float, v: Float) -> Float {
+        let uf = (u - floor(u)) * Float(width)
+        let vf = min(1, max(0, v)) * Float(max(height - 1, 0))
+        let x0 = Int(uf) % width
+        let x1 = (x0 + 1) % width
+        let y0 = min(height - 1, max(0, Int(vf)))
+        let y1 = min(height - 1, y0 + 1)
+        let tx = uf - floor(uf)
+        let ty = vf - Float(y0)
+
+        func lum(_ x: Int, _ y: Int) -> Float {
+            let i = y * bytesPerRow + x * 4
+            let r = Float(pixels[i])
+            let g = Float(pixels[i + 1])
+            let b = Float(pixels[i + 2])
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+        }
+
+        let a = lum(x0, y0) * (1 - tx) + lum(x1, y0) * tx
+        let b = lum(x0, y1) * (1 - tx) + lum(x1, y1) * tx
+        return a * (1 - ty) + b * ty
+    }
 }

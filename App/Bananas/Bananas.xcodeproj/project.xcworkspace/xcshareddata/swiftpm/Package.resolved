@@ -1,5 +1,5 @@
 {
-  "originHash" : "5748c528a2405e6ea96911fa508990d77d2d21d69a3c6163bdd9c052d63271a7",
+  "originHash" : "c59a20303dd73c5733115df1dce2d89fe50c8ac60d5afe724c5a5d66f085d731",
   "pins" : [
     {
       "identity" : "cocoaasyncsocket",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/CocoaLumberjack/CocoaLumberjack.git",
       "state" : {
-        "revision" : "c5f2ed4d219866117e135cf648180dc7b66739d3",
-        "version" : "3.9.1"
+        "revision" : "b75d3c3198a2930b4491b04fd47cb504b359c750",
+        "version" : "3.10.0"
       }
     },
     {
@@ -44,6 +44,15 @@
       "state" : {
         "revision" : "fc2700ce83a279ac121aa9f59eedacfadd24ab5b",
         "version" : "1.35.1"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "eef1a539a373c1f1a320624b1130fc5de7b2e100",
+        "version" : "2.10.0"
       }
     },
     {

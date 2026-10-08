@@ -26,6 +26,13 @@ struct GameInputState {
     var takePressed = false
     /// L — leave cave without taking.
     var leavePressed = false
+    /// Space key edge (not mouse click) — menu confirm; on-foot uses Shift to leap.
+    var spacePressed = false
+    /// B — toggle scrap-yard build menu.
+    var buildMenuPressed = false
+    /// Scrap-yard selection (edge).
+    var menuLeftPressed = false
+    var menuRightPressed = false
     var mouseDelta = SIMD2<Float>.zero
     var paused = false
     var mouseCaptured = false
@@ -149,15 +156,29 @@ final class GameInput {
         state.sniperTogglePressed = edgeKeys.contains(UInt16(kVK_ANSI_T)) && !state.paused
         state.takePressed = edgeKeys.contains(UInt16(kVK_ANSI_E)) && !state.paused
         state.leavePressed = edgeKeys.contains(UInt16(kVK_ANSI_L)) && !state.paused
+        state.spacePressed = edgeKeys.contains(UInt16(kVK_Space)) && !state.paused
         state.startPressed =
             edgeKeys.contains(UInt16(kVK_Space))
             || edgeKeys.contains(UInt16(kVK_Return))
             || edgeKeys.contains(UInt16(kVK_ANSI_KeypadEnter))
+        state.buildMenuPressed = edgeKeys.contains(UInt16(kVK_ANSI_B))
+        state.menuLeftPressed =
+            edgeKeys.contains(UInt16(kVK_LeftArrow))
+            || edgeKeys.contains(UInt16(kVK_ANSI_A))
+        state.menuRightPressed =
+            edgeKeys.contains(UInt16(kVK_RightArrow))
+            || edgeKeys.contains(UInt16(kVK_ANSI_D))
 
         state.mouseDelta = pendingMouse
         pendingMouse = .zero
         edgeKeys.removeAll()
         return state
+    }
+
+    func setPaused(_ value: Bool) {
+        lock.lock()
+        state.paused = value
+        lock.unlock()
     }
 
     func clearHeld() {
@@ -183,7 +204,11 @@ final class GameInput {
         state.sniperTogglePressed = false
         state.takePressed = false
         state.leavePressed = false
+        state.spacePressed = false
         state.startPressed = false
+        state.buildMenuPressed = false
+        state.menuLeftPressed = false
+        state.menuRightPressed = false
         state.mouseDelta = .zero
         lock.unlock()
     }

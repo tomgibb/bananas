@@ -100,10 +100,10 @@ enum CaveSite {
     var takeBanner: String {
         switch loot {
         case .zombiePack: "+3 ZOMBIES"
-        case .lemon: "CRUISER JOINS"
-        case .nukeToken: "BIG SHOT"
+        case .lemon: "YOU GET A CRUISER"
+        case .nukeToken: "BIG BANANA SHOT ADDED"
         case .peelPack: "+\(MissionConfig.grenadeAmmoCaveReward) PEELS"
-        case .raspberryBrigade: "RASPBERRY BRIGADE"
+        case .raspberryBrigade: "WELCOME, RASPBERRY BRIGADE"
         }
     }
 }

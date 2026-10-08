@@ -50,10 +50,10 @@ final class BananaScopeRenderer: NSObject, MTKViewDelegate {
     private var lastTime: CFTimeInterval = CACurrentMediaTime()
     private var uniforms = EffectUniforms()
     private let beat = BeatDetector()
-    private var idlePulse: Float = 0
-    private var dropCooldown: Float = 0
+    /// Same envelope as EqualizerView — attack 0.55 / release 0.22 at 30 Hz.
     private var drivenBands = [Float](repeating: 0, count: 16)
-    private var drivenEnergy: Float = 0
+    /// Peak caps for copper bars — fall slower than the bars.
+    private var drivenPeaks = [Float](repeating: 0, count: 16)
 
     init?(device: MTLDevice) {
         guard let queue = device.makeCommandQueue() else { return nil }
@@ -194,80 +194,72 @@ final class BananaScopeRenderer: NSObject, MTKViewDelegate {
         let hasAudio = AudioSpectrumBus.shared.hasProvider && frame.isPlaying
         let syncing = syncToMusic && hasAudio
 
-        var energy = frame.level
-        let rawBass = mean(frame.bands, 0, 3)
-        var bass: Float = 0
-        var mid: Float = 0
-        var treble: Float = 0
-        var bands = frame.bands
-        var pulse: Float = 0
-        var hat: Float = 0
-        var beatPhase: Float = 0
-
+        var targets: [Float]
         if syncing {
+            targets = frame.bands
+            if targets.count < 16 {
+                targets.append(contentsOf: repeatElement(0, count: 16 - targets.count))
+            }
+        } else {
+            let t = uniforms.time
+            targets = (0..<16).map { index in
+                0.25 + 0.25 * sin(t * (0.4 + Float(index) * 0.11) + Float(index))
+            }
+        }
+
+        for index in 0..<drivenBands.count {
+            let target = index < targets.count ? min(1, max(0, targets[index])) : 0
+            drivenBands[index] = Self.equalizerFollow(drivenBands[index], target: target, dt: dt)
+            let visual = Self.visualMap(drivenBands[index])
+            if visual >= drivenPeaks[index] {
+                drivenPeaks[index] = visual
+            } else {
+                drivenPeaks[index] = max(0, drivenPeaks[index] - dt * 0.42)
+            }
+        }
+
+        // Pose from spectrum (equalizer timing, soft top).
+        let bands = drivenBands.map(Self.visualMap)
+        let bass = mean(bands, 0, 3)
+        let mid = mean(bands, 3, 10)
+        let treble = mean(bands, 10, 16)
+        let energy = mean(bands, 0, 16)
+
+        // Steps + groove from real onsets / locked tempo.
+        var kick: Float = 0
+        var hat: Float = 0
+        var groove: Float = 0
+        if syncing {
+            let rawBass = mean(frame.bands, 0, 3)
             let tick = beat.tick(
-                bands: bands,
+                bands: frame.bands,
                 bass: rawBass,
-                mid: mean(bands, 3, 10),
-                treble: mean(bands, 10, 16),
-                energy: energy,
+                mid: mean(frame.bands, 3, 10),
+                treble: mean(frame.bands, 10, 16),
+                energy: frame.level,
                 now: frame.timestamp > 0 ? frame.timestamp : now,
                 dt: dt
             )
-            pulse = tick.kick
+            kick = tick.kick
             hat = tick.hat
-            beatPhase = tick.phase
+            if tick.bpm > 0 {
+                // Rise after the hit, land into the next — body keeps moving in time.
+                groove = sin(tick.phase * .pi)
+            } else {
+                // Pre-lock: breathe with bass so it still moves.
+                groove = max(0, bass)
+            }
         } else {
             beat.reset()
-            let t = uniforms.time
-            energy = 0.38 + 0.22 * sin(t * 0.63)
-            bands = (0..<16).map { index in
-                0.25 + 0.25 * sin(t * (0.4 + Float(index) * 0.11) + Float(index))
-            }
-            idlePulse *= pow(0.15, dt * 3)
-            if sin(t * 2.15) > 0.92 {
-                idlePulse = 1
-            }
-            pulse = idlePulse
+            groove = 0.5 + 0.5 * sin(uniforms.time * 2.0)
         }
 
-        var flux: Float = 0
-        for index in 0..<drivenBands.count {
-            let raw = index < bands.count ? bands[index] : 0
-            let target = syncing ? Self.pocketMap(raw) : raw
-            let previous = drivenBands[index]
-            flux += max(0, target - previous)
-            drivenBands[index] = Self.follow(previous, target: target, dt: dt, syncing: syncing)
-        }
-        let energyTarget = syncing ? Self.pocketMap(energy) : energy
-        drivenEnergy = Self.follow(drivenEnergy, target: energyTarget, dt: dt, syncing: syncing)
-        bands = drivenBands
-        energy = drivenEnergy
-        bass = mean(bands, 0, 3)
-        mid = mean(bands, 3, 10)
-        treble = mean(bands, 10, 16)
-
-        if syncing {
-            // Advance time on the kick grid; hang between hits so motion sits in the pocket.
-            let step = 0.12 + bass * 0.35 + mid * 0.18 + pulse * 1.1 + hat * 0.45
-            uniforms.time += dt * step
-            // Palette jumps on downbeats instead of drifting continuously.
-            uniforms.paletteOffset += dt * (0.02 + treble * 0.25 + hat * 0.55) + pulse * 0.045
-            if pulse > 0.85 {
-                uniforms.paletteOffset += 0.012 * (0.5 - beatPhase)
-            }
-        } else {
-            uniforms.time += dt * 0.72
-            uniforms.paletteOffset += dt * 0.14
-        }
-
-        dropCooldown = max(0, dropCooldown - dt)
-        if pulse > 0.75, dropCooldown <= 0 {
-            uniforms.param0 = Float.random(in: 0.15...0.85)
-            uniforms.param1 = Float.random(in: 0.15...0.85)
-            dropCooldown = 0.12
-        }
-        uniforms.param2 = pulse
+        // Clock stays honest; a little life from energy and steps, no hang between beats.
+        uniforms.time += dt * (1.0 + 0.18 * energy + 0.12 * kick)
+        uniforms.paletteOffset += dt * (0.05 + 0.08 * treble + 0.1 * hat)
+        uniforms.param0 = groove
+        uniforms.param1 = 0
+        uniforms.param2 = groove
         uniforms.param3 = Float(effect.hashValue & 0xFF)
 
         uniforms.resX = Float(size.width)
@@ -276,11 +268,11 @@ final class BananaScopeRenderer: NSObject, MTKViewDelegate {
         uniforms.bass = bass
         uniforms.mid = mid
         uniforms.treble = treble
-        uniforms.beatPulse = pulse
+        uniforms.beatPulse = kick
         uniforms.syncAmount = syncing ? 1 : 0
-        // Hats / snares ride pad1 so effects can accent off-beats separately from kick.
-        uniforms.pad1 = min(1, max(hat, flux * 0.55))
+        uniforms.pad1 = hat
         uniforms.setBands(bands)
+        uniforms.setPeaks(drivenPeaks)
 
         var waveform = frame.waveform
         if waveform.count < AudioSpectrumFrame.waveformCount {
@@ -299,20 +291,23 @@ final class BananaScopeRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Near 1:1 when synced — snap up with the hit, clear before the next beat.
-    private static func follow(_ current: Float, target: Float, dt: Float, syncing: Bool) -> Float {
-        let up: Float = syncing ? 90 : 46
-        let down: Float = syncing ? 18 : 7.5
-        let rate = target > current ? up : down
-        let blend = 1 - exp(-rate * max(dt, 0.001))
-        return current + (target - current) * blend
+    /// Match EqualizerView: attack 0.55 / release 0.22 per 1/30 s tick.
+    private static func equalizerFollow(_ current: Float, target: Float, dt: Float) -> Float {
+        let rate: Float = target > current ? 0.55 : 0.22
+        let alpha = 1 - pow(1 - rate, max(dt, 0.001) * 30)
+        return current + (target - current) * alpha
     }
 
-    /// Soft knee only — keep dynamics linear so kicks and snares stay one-to-one.
-    private static func pocketMap(_ value: Float) -> Float {
+    /// Soft curve for visuals: equalizer timing, obvious bounce, room left at the top.
+    /// Peaks land around ~0.9 so a hit reads clearly without filling the frame.
+    private static func visualMap(_ value: Float) -> Float {
         let x = min(1, max(0, value))
-        if x < 0.08 { return x * 0.5 }
-        return min(1, x * 1.05)
+        // Mild compression only on the top end — mid dynamics stay punchy.
+        if x < 0.55 {
+            return x * 1.05
+        }
+        let t = (x - 0.55) / 0.45
+        return 0.55 * 1.05 + t * 0.32
     }
 
     private func mean(_ bands: [Float], _ start: Int, _ end: Int) -> Float {
@@ -432,7 +427,7 @@ final class BananaScopeRenderer: NSObject, MTKViewDelegate {
             var clear: UInt32 = 0
             encoder.setBytes(&clear, length: MemoryLayout<UInt32>.stride, index: 2)
         }
-        var keep = UInt32(12 + min(3, Int((uniforms.energy + uniforms.beatPulse) * 2)))
+        var keep = UInt32(12 + min(3, Int(uniforms.energy * 4)))
         encoder.setBytes(&keep, length: MemoryLayout<UInt32>.stride, index: 3)
         let tw = decay.threadExecutionWidth
         encoder.dispatchThreads(

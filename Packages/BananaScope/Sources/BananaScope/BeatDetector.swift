@@ -63,17 +63,9 @@ final class BeatDetector {
             && mid + treble > bass * 0.55
             && now - lastHatTime > 0.07
 
-        let periodNow = max(period, 0.32)
-        let window = max(0.045, periodNow * 0.12)
-
+        // Real kicks only — no ghost grid steps. Phase still tracks tempo for groove.
         if kickOnset, now - lastKickTime > 0.12 {
             registerKick(at: now)
-        } else if locked, nextGrid > 0,
-                  now >= nextGrid - window * 0.35,
-                  now - lastKickTime > periodNow * 0.55 {
-            // Ghost downbeat when the drummer rests — stay in the pocket.
-            fireKick(at: now, strength: 0.72)
-            advanceGrid(from: now)
         }
 
         if hatOnset {

@@ -3,187 +3,169 @@
 <head>
   <meta charset="UTF-8">
   <title>Rainstorm Screensaver | After Dark in CSS</title>
-  <meta name="description" content="Go back to the 1990s with this rainstorm screensaver, inspired by the After Dark original and rendered entirely in CSS.">
+  <meta name="description" content="Banana hail — a take on After Dark's rainstorm, rendered entirely in CSS.">
   <link rel="shortcut icon" href="../img/favicon.png" />
   <link rel="stylesheet" href="base.css">
   <style>
-
     body {
       overflow: hidden;
-      /* lightning animation */
-      -webkit-animation: flash 8s linear infinite;
-      -moz-animation: flash linear 8s infinite;
-      -o-animation: flash linear 8s infinite;
-      animation: flash linear 8s infinite;
+      animation: flash 8s linear infinite;
     }
 
-    .rain {
+    .hail {
       position: absolute;
-      width: 3004px; /* (2560 + 1244) */
-      height: 4800px;
-      top: -4800px;
-      left: -1244px;
+      top: -80px;
+      background-repeat: no-repeat;
+      background-size: contain;
+      background-position: center;
+      will-change: transform;
     }
 
-    /* Two waves of nearby rain */
-    .r1 {
-      -webkit-animation: fall 2.2s infinite linear;
-      -moz-animation: fall 2.2s infinite linear;
-      -o-animation: fall 2.2s infinite linear;
-      animation: fall 2.2s infinite linear;
-      background: url(../img/rain-tile-near.png) repeat;
+    .b0 { background-image: url("../img/bananas/banana0.png"); }
+    .b1 { background-image: url("../img/bananas/banana1.png"); }
+    .b2 { background-image: url("../img/bananas/banana2.png"); }
+    .b4 { background-image: url("../img/bananas/banana4.png"); }
+
+    /* Near (big / fast) */
+    .near {
+      width: 48px;
+      height: 48px;
+      animation-name: hailNear;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
     }
-    .r2 {
-      -webkit-animation: fall 2.2s 1s infinite linear;
-      -moz-animation: fall 2.2s 1s infinite linear;
-      -o-animation: fall 2.2s 1s infinite linear;
-      animation: fall 2.2s 1s infinite linear;
-      background: url(../img/rain-tile-near.png) repeat;
+    /* Mid */
+    .mid {
+      width: 32px;
+      height: 32px;
+      animation-name: hailMid;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    /* Far (small / slow) */
+    .far {
+      width: 20px;
+      height: 20px;
+      opacity: 0.85;
+      animation-name: hailFar;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
     }
 
-    /* Two waves of mid-distant rain */
-    .r3 {
-      -webkit-animation: fall 4s infinite linear;
-      -moz-animation: fall 4s infinite linear;
-      -o-animation: fall 4s infinite linear;
-      animation: fall 4s infinite linear;
-      background: url(../img/rain-tile-mid.png) repeat;
+    @keyframes hailNear {
+      from { transform: translate(0, 0) rotate(0deg); }
+      to   { transform: translate(90px, 110vh) rotate(540deg); }
     }
-    .r4 {
-      -webkit-animation: fall 4.5s 3.2s infinite linear;
-      -moz-animation: fall 4.5s 3.2s infinite linear;
-      -o-animation: fall 4.5s 3.2s infinite linear;
-      animation: fall 4.5s 3.2s infinite linear;
-      background: url(../img/rain-tile-mid.png) repeat;
+    @keyframes hailMid {
+      from { transform: translate(0, 0) rotate(0deg); }
+      to   { transform: translate(140px, 110vh) rotate(360deg); }
+    }
+    @keyframes hailFar {
+      from { transform: translate(0, 0) rotate(0deg); }
+      to   { transform: translate(200px, 110vh) rotate(270deg); }
     }
 
-    /* Two waves of distant rain */
-    .r5 {
-      -webkit-animation: fall 6s infinite linear;
-      -moz-animation: fall 6s infinite linear;
-      -o-animation: fall 6s infinite linear;
-      animation: fall 6s infinite linear;
-      background: url(../img/rain-tile-distant.png) repeat;
-    }
-    .r6 {
-      -webkit-animation: fall 6s 4s infinite linear;
-      -moz-animation: fall 6s 4s infinite linear;
-      -o-animation: fall 6s 4s infinite linear;
-      animation: fall 6s 4s infinite linear;
-      background: url(../img/rain-tile-distant.png) repeat;
-    }
+    /* Speeds */
+    .s1 { animation-duration: 1.4s; }
+    .s2 { animation-duration: 1.7s; }
+    .s3 { animation-duration: 2.0s; }
+    .s4 { animation-duration: 2.4s; }
+    .s5 { animation-duration: 2.9s; }
+    .s6 { animation-duration: 3.5s; }
 
-    /**
-     * Falling rain animation
-     * Assumes a max screen resolution of 2560px x 1600px.
-     * Rain falls the size of the div + the estimated
-     * height of the screen (1600 max). 4800 + 1600 = 6400.
-     *
-     * Making the rain fall straight down is easier for ensuring there is always
-     * rain on the screen. However I can preserve the angle of falling rain with
-     * a translateY of 1244px.
-     */
-    @-webkit-keyframes fall {
-      from {
-        -webkit-transform: translate(0, 0);
-        -moz-transform: translate(0, 0);
-        -o-transform: translate(0, 0);
-        -ms-transform: translate(0, 0);
-        transform: translate(0, 0);
-      }
-      to {
-        -webkit-transform: translate(1244px, 6400px);
-        -moz-transform: translate(1244px, 6400px);
-        -o-transform: translate(1244px, 6400px);
-        -ms-transform: translate(1244px, 6400px);
-        transform: translate(1244px, 6400px);
-      }
-    }
-    @-moz-keyframes fall {
-      from {
-        -webkit-transform: translate(0, 0);
-        -moz-transform: translate(0, 0);
-        -o-transform: translate(0, 0);
-        -ms-transform: translate(0, 0);
-        transform: translate(0, 0);
-      }
-      to {
-        -webkit-transform: translate(1244px, 6400px);
-        -moz-transform: translate(1244px, 6400px);
-        -o-transform: translate(1244px, 6400px);
-        -ms-transform: translate(1244px, 6400px);
-        transform: translate(1244px, 6400px);
-      }
-    }
-    @-o-keyframes fall {
-      from {
-        -webkit-transform: translate(0, 0);
-        -moz-transform: translate(0, 0);
-        -o-transform: translate(0, 0);
-        -ms-transform: translate(0, 0);
-        transform: translate(0, 0);
-      }
-      to {
-        -webkit-transform: translate(1244px, 6400px);
-        -moz-transform: translate(1244px, 6400px);
-        -o-transform: translate(1244px, 6400px);
-        -ms-transform: translate(1244px, 6400px);
-        transform: translate(1244px, 6400px);
-      }
-    }
-    @keyframes fall {
-      from {
-        -webkit-transform: translate(0, 0);
-        -moz-transform: translate(0, 0);
-        -o-transform: translate(0, 0);
-        -ms-transform: translate(0, 0);
-        transform: translate(0, 0);
-      }
-      to {
-        -webkit-transform: translate(1244px, 6400px);
-        -moz-transform: translate(1244px, 6400px);
-        -o-transform: translate(1244px, 6400px);
-        -ms-transform: translate(1244px, 6400px);
-        transform: translate(1244px, 6400px);
-      }
-    }
+    /* Staggered starts so the sky is always full */
+    .d0  { animation-delay: 0s; }
+    .d1  { animation-delay: -0.3s; }
+    .d2  { animation-delay: -0.6s; }
+    .d3  { animation-delay: -0.9s; }
+    .d4  { animation-delay: -1.2s; }
+    .d5  { animation-delay: -1.5s; }
+    .d6  { animation-delay: -1.8s; }
+    .d7  { animation-delay: -2.1s; }
+    .d8  { animation-delay: -2.4s; }
+    .d9  { animation-delay: -2.7s; }
+    .d10 { animation-delay: -3.0s; }
+    .d11 { animation-delay: -3.3s; }
 
-    /**
-     * Lightning Animation
-     */
-    @-webkit-keyframes flash {
-      0% { }
-      98% { background: black; }
-      99% { background: white; }
-      100% { background: black; }
-    }
-    @-moz-keyframes flash {
-      0% { }
-      98% { background: black; }
-      99% { background: white; }
-      100% { background: black; }
-    }
-    @-o-keyframes flash {
-      0% { }
-      98% { background: black; }
-      99% { background: white; }
-      100% { background: black; }
-    }
+    /* Horizontal lanes across the screen */
+    .x0  { left: 2%; }
+    .x1  { left: 8%; }
+    .x2  { left: 14%; }
+    .x3  { left: 20%; }
+    .x4  { left: 26%; }
+    .x5  { left: 32%; }
+    .x6  { left: 38%; }
+    .x7  { left: 44%; }
+    .x8  { left: 50%; }
+    .x9  { left: 56%; }
+    .x10 { left: 62%; }
+    .x11 { left: 68%; }
+    .x12 { left: 74%; }
+    .x13 { left: 80%; }
+    .x14 { left: 86%; }
+    .x15 { left: 92%; }
+
     @keyframes flash {
-      0% { }
+      0% { background: black; }
       98% { background: black; }
       99% { background: white; }
       100% { background: black; }
     }
   </style>
 </head>
-  <body>
-    <h1 class="visuallyhidden">Rainstorm Screensaver - After Dark in CSS</h1>
-    <div class="rain r1"></div>
-    <div class="rain r2"></div>
-    <div class="rain r3"></div>
-    <div class="rain r4"></div>
-    <div class="rain r5"></div>
-    <div class="rain r6"></div>
-  </body>
+<body>
+  <h1 class="visuallyhidden">Banana Hail Screensaver - After Dark in CSS</h1>
+
+  <!-- Near hail -->
+  <div class="hail b1 near s1 d0 x1"></div>
+  <div class="hail b0 near s2 d3 x4"></div>
+  <div class="hail b2 near s1 d6 x7"></div>
+  <div class="hail b4 near s3 d1 x10"></div>
+  <div class="hail b1 near s2 d8 x13"></div>
+  <div class="hail b0 near s1 d4 x2"></div>
+  <div class="hail b2 near s3 d9 x8"></div>
+  <div class="hail b4 near s2 d2 x14"></div>
+  <div class="hail b1 near s1 d7 x5"></div>
+  <div class="hail b0 near s2 d11 x11"></div>
+
+  <!-- Mid hail -->
+  <div class="hail b2 mid s3 d1 x0"></div>
+  <div class="hail b4 mid s4 d5 x3"></div>
+  <div class="hail b1 mid s3 d0 x6"></div>
+  <div class="hail b0 mid s5 d8 x9"></div>
+  <div class="hail b2 mid s4 d2 x12"></div>
+  <div class="hail b4 mid s3 d6 x15"></div>
+  <div class="hail b1 mid s5 d3 x1"></div>
+  <div class="hail b0 mid s4 d9 x5"></div>
+  <div class="hail b2 mid s3 d4 x8"></div>
+  <div class="hail b4 mid s5 d10 x11"></div>
+  <div class="hail b1 mid s4 d7 x14"></div>
+  <div class="hail b0 mid s3 d11 x2"></div>
+  <div class="hail b2 mid s5 d1 x7"></div>
+  <div class="hail b4 mid s4 d6 x10"></div>
+  <div class="hail b1 mid s3 d8 x13"></div>
+  <div class="hail b0 mid s5 d0 x4"></div>
+
+  <!-- Far hail -->
+  <div class="hail b4 far s5 d2 x0"></div>
+  <div class="hail b1 far s6 d5 x2"></div>
+  <div class="hail b0 far s5 d8 x4"></div>
+  <div class="hail b2 far s6 d1 x6"></div>
+  <div class="hail b4 far s5 d9 x8"></div>
+  <div class="hail b1 far s6 d3 x10"></div>
+  <div class="hail b0 far s5 d6 x12"></div>
+  <div class="hail b2 far s6 d10 x14"></div>
+  <div class="hail b4 far s5 d0 x1"></div>
+  <div class="hail b1 far s6 d4 x3"></div>
+  <div class="hail b0 far s5 d7 x5"></div>
+  <div class="hail b2 far s6 d11 x7"></div>
+  <div class="hail b4 far s5 d2 x9"></div>
+  <div class="hail b1 far s6 d8 x11"></div>
+  <div class="hail b0 far s5 d4 x13"></div>
+  <div class="hail b2 far s6 d9 x15"></div>
+  <div class="hail b4 far s5 d1 x3"></div>
+  <div class="hail b1 far s6 d6 x9"></div>
+  <div class="hail b0 far s5 d10 x15"></div>
+  <div class="hail b2 far s6 d3 x0"></div>
+</body>
 </html>

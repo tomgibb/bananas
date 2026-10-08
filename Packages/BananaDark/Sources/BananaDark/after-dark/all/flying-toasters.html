@@ -13,13 +13,40 @@
       position: absolute;
       width: 64px;
       height: 64px;
-      background-image: url("../img/toaster-sprite.gif");
+      background-image: url("../img/toaster-sprite.png");
     }
     .toast {
       position: absolute;
       width: 64px;
       height: 64px;
-      background-image: url("../img/toast1.gif");
+      background-repeat: no-repeat;
+      background-position: center;
+    }
+    /* Flying banana (original toast stand-in): +20% */
+    .toast.b1 {
+      width: 77px;
+      height: 77px;
+      background-image: url("../img/bananas/banana1.png");
+      background-size: 77px 77px;
+    }
+    /* Other bananas: −20% */
+    .toast.b0 {
+      width: 51px;
+      height: 51px;
+      background-image: url("../img/bananas/banana0.png");
+      background-size: 51px 51px;
+    }
+    .toast.b2 {
+      width: 51px;
+      height: 51px;
+      background-image: url("../img/bananas/banana2.png");
+      background-size: 51px 51px;
+    }
+    .toast.b4 {
+      width: 51px;
+      height: 51px;
+      background-image: url("../img/bananas/banana4.png");
+      background-size: 51px 51px;
     }
 
     /**
@@ -275,25 +302,25 @@
   <!-- First group of objects -->
   <div class="toaster t1 p6"></div>
   <div class="toaster t3 p7"></div>
-  <div class="toast tst1 p8"></div>
+  <div class="toast b0 tst1 p8"></div>
   <div class="toaster t3 p9"></div>
   <div class="toaster t1 p11"></div>
   <div class="toaster t3 p12"></div>
   <div class="toaster t2 p13"></div>
-  <div class="toast tst3 p14"></div>
-  <div class="toast tst2 p16"></div>
+  <div class="toast b1 tst3 p14"></div>
+  <div class="toast b2 tst2 p16"></div>
   <div class="toaster t1 p17"></div>
-  <div class="toast tst2 p19"></div>
-  <div class="toast tst3 p20"></div>
+  <div class="toast b4 tst2 p19"></div>
+  <div class="toast b0 tst3 p20"></div>
   <div class="toaster t2 p21"></div>
-  <div class="toast tst1 p24"></div>
+  <div class="toast b1 tst1 p24"></div>
   <div class="toaster t1 p22"></div>
-  <div class="toast tst2 p26"></div>
+  <div class="toast b2 tst2 p26"></div>
   <div class="toaster t1 p28"></div>
-  <div class="toast tst2 p30"></div>
+  <div class="toast b4 tst2 p30"></div>
   <div class="toaster t2 p31"></div>
   <div class="toaster t1 p32"></div>
-  <div class="toast tst3 p33"></div>
+  <div class="toast b0 tst3 p33"></div>
 
   <!-- wave 1 of (fast delayed) objects -->
   <div class="toaster t4 p27"></div>
@@ -314,9 +341,9 @@
   <div class="toaster t6 p23"></div>
 
   <!-- wave 5 of (delayed) objects -->
-  <div class="toast tst4 p10"></div>
-  <div class="toast tst4 p23"></div>
-  <div class="toast tst4 p15"></div>
+  <div class="toast b1 tst4 p10"></div>
+  <div class="toast b2 tst4 p23"></div>
+  <div class="toast b4 tst4 p15"></div>
   <div class="toaster t7 p7"></div>
   <div class="toaster t7 p12"></div>
   <div class="toaster t7 p16"></div>

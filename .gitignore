@@ -24,3 +24,6 @@ xcuserdata/
 *.dSYM
 .env
 .env.*
+/Vendor/libprojectM-*/
+/Vendor/libprojectM-*.tar.gz
+/Vendor/projectM-dist/

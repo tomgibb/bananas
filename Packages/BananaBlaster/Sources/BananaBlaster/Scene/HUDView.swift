@@ -1,6 +1,7 @@
 import AppKit
+import ClassicUI
 
-/// Cockpit chrome in banana-tank colors: peel yellow, black guns, white lamps.
+/// Cockpit chrome — mockup layout: status bars, right stack, flesh radar, teal reticle.
 final class HUDView: NSView {
     var health: Float = 100
     var jumpReady: Float = 1
@@ -59,11 +60,27 @@ final class HUDView: NSView {
     /// Flat Zelda cave shop (nil when not in a cave).
     var cavePrizeKind: CaveLootKind?
     var cavePrizeLooted = false
+    /// Scrap-yard build menu (B).
+    var buildMenuOpen = false
+    /// Selected craft index into the dual showroom (0 = Bag Bros, 1 = Mothership).
+    var buildMenuSelectedIndex: Int = 0
+    /// Columns: (name, cost, bake seconds).
+    var buildMenuColumns: [(name: String, cost: Int, seconds: Int)] = []
+    var buildMenuScrap: Int = 0
+    var buildMenuFlash: String?
+    /// Scrap factory progress under status bars (nil = hidden).
+    var scrapBuildProgress: Float?
+    var scrapBuildLabel: String?
+    /// Under-reticle READY blink.
+    var scrapReadyLine: String?
+    var scrapReadyVisible = false
     /// Pill effect countdown drawn above the tank (screen space).
     var pillStatusLine: String?
     var pillStatusScreenPoint: NSPoint?
     /// Age of "IT'S CLOBBERIN' TIME" title (nil when idle).
     var clobberTitleAge: Float?
+    /// Age of Brutalist City unlock slam (nil when idle).
+    var finalBattleTitleAge: Float?
     /// Batman-TV comic splat cards (resource name + normalized pos + age seconds).
     var clobberComics: [(name: String, nx: Float, ny: Float, age: Float)] = []
     /// Fade duration for comic cards (mirrors MissionConfig — adjustable).
@@ -73,16 +90,86 @@ final class HUDView: NSView {
     /// Keep comics this many points inside the viewport edges.
     var clobberComicEdgeInset: CGFloat = 200
 
-    private let peel = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
+    /// Cockpit chrome — colors / widths come from `HUDTheme` (tunable defaults = original peel).
+    private var peel: NSColor { HUDTheme.peel }
     private var clobberImageCache: [String: NSImage] = [:]
-    private let peelDim = NSColor(calibratedRed: 0.82, green: 0.62, blue: 0.08, alpha: 1)
-    private let metal = NSColor(calibratedRed: 0.07, green: 0.07, blue: 0.08, alpha: 0.88)
+    private var peelDim: NSColor { HUDTheme.peelDim }
+    private var metal: NSColor { HUDTheme.metal }
     private let metalEdge = NSColor(calibratedRed: 0.14, green: 0.14, blue: 0.15, alpha: 1)
     private let lamp = NSColor(calibratedRed: 0.95, green: 0.95, blue: 0.88, alpha: 1)
-    private let glass = NSColor(calibratedRed: 0.08, green: 0.1, blue: 0.12, alpha: 0.55)
+    private var glass: NSColor { HUDTheme.glass }
+    private var chromeBorder: CGFloat { HUDTheme.borderWidth }
     private let foe = NSColor(calibratedRed: 1, green: 0.25, blue: 0.18, alpha: 1)
     private let friend = NSColor(calibratedRed: 0.35, green: 0.95, blue: 0.4, alpha: 1)
     private var ditherCache: [String: NSImage] = [:]
+
+    private var peelStroke: NSColor { HUDTheme.peelStroke }
+    private var peelText: NSColor { HUDTheme.peelText }
+    private var peelTextDim: NSColor { HUDTheme.peelTextDim }
+
+    private func peelGlowShadow() -> NSShadow {
+        HUDTheme.glowShadow()
+    }
+
+    private func withPeelGlow(_ draw: () -> Void) {
+        if HUDTheme.glowBlur > 0.01, HUDTheme.glowAlpha > 0.01 {
+            NSGraphicsContext.saveGraphicsState()
+            peelGlowShadow().set()
+            draw()
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            draw()
+        }
+    }
+
+    private func textAttrs(
+        size: CGFloat,
+        weight: NSFont.Weight = .bold,
+        color: NSColor,
+        kern: CGFloat? = nil,
+        glow: Bool = true
+    ) -> [NSAttributedString.Key: Any] {
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: ClassicTypography.geneva(ofSize: size),
+            .foregroundColor: color,
+        ]
+        if let kern { attrs[.kern] = kern }
+        if glow, HUDTheme.glowBlur > 0.01, HUDTheme.glowAlpha > 0.01 {
+            attrs[.shadow] = peelGlowShadow()
+        }
+        return attrs
+    }
+
+    private func drawHUDLabel(_ text: String, at point: NSPoint, attrs: [NSAttributedString.Key: Any]) {
+        ClassicDrawing.withCrispText {
+            ClassicDrawing.drawPixelString(text, at: point, attributes: attrs, in: self)
+        }
+    }
+
+    /// Status / CTA — crisp exact-24 Geneva (BOARD, banners, PRESS SPACE, RESTART, cave).
+    private func statusPromptAttrs(color: NSColor = HUDTheme.reticle) -> [NSAttributedString.Key: Any] {
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: ClassicTypography.genevaExact(ofSize: HUDTheme.statusPromptSize),
+            .foregroundColor: color,
+        ]
+        if HUDTheme.glowBlur > 0.01, HUDTheme.glowAlpha > 0.01 {
+            attrs[.shadow] = peelGlowShadow()
+        }
+        return attrs
+    }
+
+    private func drawCenteredPrompt(_ text: String, y: CGFloat, color: NSColor = HUDTheme.reticle) {
+        let attrs = statusPromptAttrs(color: color)
+        let size = (text as NSString).size(withAttributes: attrs)
+        drawHUDLabel(text, at: NSPoint(x: (bounds.width - size.width) * 0.5, y: y), attrs: attrs)
+    }
+
+    private func drawStatusPrompt(_ text: String, belowReticleY: CGFloat, color: NSColor = HUDTheme.reticle) {
+        let attrs = statusPromptAttrs(color: color)
+        let size = (text as NSString).size(withAttributes: attrs)
+        let y = belowReticleY - HUDTheme.reticlePromptDrop
+        drawHUDLabel(text, at: NSPoint(x: (bounds.width - size.width) * 0.5, y: y), attrs: attrs)
+    }
 
     override var isOpaque: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -105,19 +192,24 @@ final class HUDView: NSView {
             drawCaveShop(w: w, h: h)
             return
         }
+        if buildMenuOpen {
+            drawBuildMenu(w: w, h: h)
+            return
+        }
 
         if cockpit {
             drawBananaInterior(w: w, h: h)
         }
-        drawReticle(cx: w * 0.5, cy: h * (cockpit ? 0.52 : 0.50))
-        drawTargetReadout(cx: w * 0.5, cy: h * (cockpit ? 0.52 : 0.50) - 28)
-        drawCommandPanel(origin: NSPoint(x: 16, y: h - 242))
-        drawScrap(cx: w * 0.5, y: h - 34)
-        drawBaseBar(cx: w * 0.5, y: h - 68)
+        let reticleY = h * (cockpit ? 0.52 : 0.50)
+        drawReticle(cx: w * 0.5, cy: reticleY)
+        drawTargetReadout(cx: w * 0.5, cy: reticleY - 28)
+        drawStatusBars(origin: NSPoint(x: 18, y: h - 22))
+        drawRightStack(w: w, h: h)
+        drawWeaponStack(w: w, h: h)
         drawRadar(cx: 104, cy: 118)
-        drawWeapon(origin: NSPoint(x: w - 196, y: 22))
         drawAirstrikeReadout(cx: w * 0.5, y: h * 0.18)
-        drawInteractionPrompt(w: w, h: h)
+        // Action prompts sit just under the diamond reticle.
+        drawInteractionPrompt(w: w, h: h, belowReticleY: reticleY)
         drawPillStatus()
         if sniperZoomed {
             drawSniperScope(w: w, h: h)
@@ -129,16 +221,14 @@ final class HUDView: NSView {
         // Full-screen Batman comic hits (under the pickup title).
         drawClobberComics(w: w, h: h)
 
-        if let bannerOverlay, missionOverlay == nil, clobberTitleAge == nil {
-            let ba: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 16, weight: .bold),
-                .foregroundColor: peel,
-            ]
-            let size = (bannerOverlay as NSString).size(withAttributes: ba)
-            (bannerOverlay as NSString).draw(
-                at: NSPoint(x: (w - size.width) * 0.5, y: h * 0.72),
-                withAttributes: ba
-            )
+        // Interaction prompts own the under-reticle slot (e.g. BOARD (E) beats EJECT flash).
+        let hasInteraction = !(interactionPrompt?.isEmpty ?? true)
+        let showingReady = scrapReadyVisible && !(scrapReadyLine?.isEmpty ?? true)
+        if showingReady, let scrapReadyLine {
+            drawStatusPrompt(scrapReadyLine, belowReticleY: reticleY, color: HUDTheme.labelWhite)
+        } else if let bannerOverlay, !hasInteraction,
+           missionOverlay == nil, clobberTitleAge == nil, finalBattleTitleAge == nil {
+            drawStatusPrompt(bannerOverlay, belowReticleY: reticleY, color: HUDTheme.labelWhite)
         }
 
         if let airstrikeCallsign {
@@ -146,69 +236,53 @@ final class HUDView: NSView {
         }
 
         if showClickHint {
-            let hint = "CLICK TO ARM SIGHT"
-            let ha: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
-                .foregroundColor: peel,
-            ]
-            let size = (hint as NSString).size(withAttributes: ha)
-            (hint as NSString).draw(at: NSPoint(x: (w - size.width) * 0.5, y: h * 0.28), withAttributes: ha)
+            drawStatusPrompt("CLICK TO ARM SIGHT", belowReticleY: reticleY)
         }
 
-        // Pickup title sits above chrome / comics so it can't hide under the HUD.
+        // Pickup / unlock titles sit above chrome / comics so they can't hide under the HUD.
         drawClobberTitle(w: w, h: h)
+        drawFinalBattleTitle(w: w, h: h)
+
+        if health <= HUDTheme.lowHullThreshold {
+            drawLowHullFramePulse(w: w, h: h)
+        }
 
         if let deathOverlay, !deathOverlay.isEmpty {
             drawDeathScreen(deathOverlay, w: w, h: h)
             if let missionHint {
-                let ha: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
-                    .foregroundColor: peelDim,
-                ]
-                let hs = (missionHint as NSString).size(withAttributes: ha)
-                (missionHint as NSString).draw(
-                    at: NSPoint(x: (w - hs.width) * 0.5, y: h * 0.22),
-                    withAttributes: ha
-                )
+                drawCenteredPrompt(missionHint, y: h * 0.22, color: peelTextDim)
             }
         } else if let missionOverlay {
-            NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
-            NSBezierPath(rect: bounds).fill()
-            let pa: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 26, weight: .bold),
-                .foregroundColor: peel,
-            ]
-            let size = (missionOverlay as NSString).size(withAttributes: pa)
-            (missionOverlay as NSString).draw(
-                at: NSPoint(x: (w - size.width) * 0.5, y: (h - size.height) * 0.52),
-                withAttributes: pa
-            )
+            drawHalftoneCaption(missionOverlay, w: w, h: h, washAlpha: 0.55)
             if let missionHint {
-                let ha: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
-                    .foregroundColor: peelDim,
-                ]
-                let hs = (missionHint as NSString).size(withAttributes: ha)
-                (missionHint as NSString).draw(
-                    at: NSPoint(x: (w - hs.width) * 0.5, y: (h - size.height) * 0.52 - 28),
-                    withAttributes: ha
-                )
+                drawCenteredPrompt(missionHint, y: h * 0.28, color: peelTextDim)
             }
         } else if paused {
-            NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
-            NSBezierPath(rect: bounds).fill()
-            let p = "PAUSED"
-            let pa: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 28, weight: .bold),
-                .foregroundColor: peel,
-            ]
-            let size = (p as NSString).size(withAttributes: pa)
-            (p as NSString).draw(at: NSPoint(x: (w - size.width) * 0.5, y: (h - size.height) * 0.5), withAttributes: pa)
+            drawHalftoneCaption("PAUSED", w: w, h: h, washAlpha: 0.55)
         }
     }
 
-    private func drawDeathScreen(_ text: String, w: CGFloat, h: CGFloat) {
-        drawHalftoneWash(w: w, h: h, washAlpha: 0.72)
+    /// Soft red vignette frame — pulses when hull is critical.
+    private func drawLowHullFramePulse(w: CGFloat, h: CGFloat) {
+        let pulse = 0.35 + 0.65 * CGFloat(0.5 + 0.5 * sin(titleBlinkPhase * 7))
+        let insets: [(CGFloat, CGFloat, CGFloat)] = [
+            (18, 14, pulse * 0.28),
+            (10, 7, pulse * 0.55),
+            (4, 3.5, pulse * 0.9),
+        ]
+        for (inset, width, alpha) in insets {
+            let rect = bounds.insetBy(dx: inset, dy: inset)
+            guard rect.width > 8, rect.height > 8 else { continue }
+            foe.withAlphaComponent(alpha).setStroke()
+            let path = NSBezierPath(rect: rect)
+            path.lineWidth = width
+            path.stroke()
+        }
+    }
+
+    /// Vintage title/death lettering — peel halftone dots (BANANA BLASTER / YOU ARE DEAD / PAUSED).
+    private func drawHalftoneCaption(_ text: String, w: CGFloat, h: CGFloat, washAlpha: CGFloat) {
+        drawHalftoneWash(w: w, h: h, washAlpha: washAlpha)
         let lines = halftoneCaptionLines(text)
         let lineH = Self.halftoneTitleLineHeight(viewHeight: h)
         let blockH = CGFloat(lines.count) * lineH * 1.2
@@ -222,6 +296,10 @@ final class HUDView: NSView {
             )
             cy -= lineH * 1.2
         }
+    }
+
+    private func drawDeathScreen(_ text: String, w: CGFloat, h: CGFloat) {
+        drawHalftoneCaption(text, w: w, h: h, washAlpha: 0.72)
     }
 
     /// Split a caption into short title-style lines (same rules for win / lose / title).
@@ -265,28 +343,14 @@ final class HUDView: NSView {
         }
 
         let header = "BANANA BLASTER"
-        let ha: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 18, weight: .heavy),
-            .foregroundColor: peel,
-            .kern: 2.2,
-        ]
+        let ha = statusPromptAttrs(color: peelText)
         let hs = (header as NSString).size(withAttributes: ha)
-        (header as NSString).draw(
-            at: NSPoint(x: (w - hs.width) * 0.5, y: h * 0.68),
-            withAttributes: ha
-        )
+        drawHUDLabel(header, at: NSPoint(x: (w - hs.width) * 0.5, y: h * 0.68), attrs: ha)
 
         let briefing = "BRIEFING"
-        let ba: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
-            .foregroundColor: peelDim,
-            .kern: 3.0,
-        ]
+        let ba = textAttrs(size: HUDTheme.labelSize, color: peelTextDim)
         let bs = (briefing as NSString).size(withAttributes: ba)
-        (briefing as NSString).draw(
-            at: NSPoint(x: (w - bs.width) * 0.5, y: h * 0.68 - 22),
-            withAttributes: ba
-        )
+        drawHUDLabel(briefing, at: NSPoint(x: (w - bs.width) * 0.5, y: h * 0.68 - 22), attrs: ba)
 
         // Command-panel style progress bar.
         let barW = min(340, w * 0.55)
@@ -310,42 +374,23 @@ final class HUDView: NSView {
         }
 
         let line = loadingLine.isEmpty ? "STANDBY…" : loadingLine
-        let la: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .bold),
-            .foregroundColor: peel,
-            .kern: 1.4,
-        ]
+        let la = textAttrs(size: HUDTheme.labelSize, color: peelText)
         let ls = (line as NSString).size(withAttributes: la)
-        (line as NSString).draw(
-            at: NSPoint(x: (w - ls.width) * 0.5, y: barY - 28),
-            withAttributes: la
-        )
+        drawHUDLabel(line, at: NSPoint(x: (w - ls.width) * 0.5, y: barY - 28), attrs: la)
 
         let pct = String(format: "%d%%", Int((loadingFrac * 100).rounded()))
-        let pa: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
-            .foregroundColor: peelDim,
-        ]
+        let pa = textAttrs(size: HUDTheme.labelSize, color: peelTextDim)
         let ps = (pct as NSString).size(withAttributes: pa)
-        (pct as NSString).draw(
-            at: NSPoint(x: (w - ps.width) * 0.5, y: barY + barH + 8),
-            withAttributes: pa
-        )
+        drawHUDLabel(pct, at: NSPoint(x: (w - ps.width) * 0.5, y: barY + barH + 8), attrs: pa)
 
         // OK ticks for finished steps.
-        let tickAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: friend,
-        ]
+        let tickAttrs = textAttrs(size: HUDTheme.labelSize, color: friend)
         var tickY = barY - 52
         for step in loadingDoneSteps.suffix(6) {
             let tick = "OK  \(step)"
             let ts = (tick as NSString).size(withAttributes: tickAttrs)
-            (tick as NSString).draw(
-                at: NSPoint(x: (w - ts.width) * 0.5, y: tickY),
-                withAttributes: tickAttrs
-            )
-            tickY -= 14
+            drawHUDLabel(tick, at: NSPoint(x: (w - ts.width) * 0.5, y: tickY), attrs: tickAttrs)
+            tickY -= 18
         }
 
         // Cheap procedural radar sweep — no meshes.
@@ -364,7 +409,7 @@ final class HUDView: NSView {
         let sweepPath = NSBezierPath()
         sweepPath.move(to: NSPoint(x: cx, y: cy))
         sweepPath.line(to: NSPoint(x: cx + cos(sweep) * r, y: cy + sin(sweep) * r))
-        peel.setStroke()
+        peelStroke.setStroke()
         sweepPath.lineWidth = 2
         sweepPath.stroke()
     }
@@ -389,8 +434,9 @@ final class HUDView: NSView {
         let cracked = "CRACKED BY BANANA LOL"
         let crackAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 13, weight: .bold),
-            .foregroundColor: NSColor(calibratedRed: 1, green: 0.92, blue: 0.35, alpha: 0.95),
+            .foregroundColor: peelText,
             .kern: 2.4,
+            .shadow: peelGlowShadow(),
         ]
         let cs = (cracked as NSString).size(withAttributes: crackAttrs)
         (cracked as NSString).draw(
@@ -401,29 +447,13 @@ final class HUDView: NSView {
         // Tiny blinker like old cracktros.
         let blinkOn = sin(titleBlinkPhase * 5) > -0.15
         if blinkOn {
-            let start = "PRESS SPACE TO START"
-            let sa: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .heavy),
-                .foregroundColor: peel,
-                .kern: 1.6,
-            ]
-            let ss = (start as NSString).size(withAttributes: sa)
-            (start as NSString).draw(
-                at: NSPoint(x: (w - ss.width) * 0.5, y: h * 0.18),
-                withAttributes: sa
-            )
+            drawCenteredPrompt("PRESS SPACE TO START", y: h * 0.18, color: peelText)
         }
 
         let tip = "HOLD X  AIRSTRIKE   ·   F  PEEL   ·   Z  ZOMBIE   ·   SHIFT  JETS"
-        let ta: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: peelDim,
-        ]
+        let ta = textAttrs(size: HUDTheme.labelSize, color: peelTextDim)
         let ts = (tip as NSString).size(withAttributes: ta)
-        (tip as NSString).draw(
-            at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.11),
-            withAttributes: ta
-        )
+        drawHUDLabel(tip, at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.11), attrs: ta)
     }
 
     /// Shared title / win / lose lettering — dense peel dots over a black underlay.
@@ -542,6 +572,63 @@ final class HUDView: NSView {
         }
     }
 
+    /// Brutalist City unlock — call-to-action slam when the final boss pad drops in.
+    private func drawFinalBattleTitle(w: CGFloat, h: CGFloat) {
+        guard let age = finalBattleTitleAge else { return }
+        let hold = MissionConfig.finalBattleTitleHold
+        let fade = MissionConfig.finalBattleTitleFade
+        let stagger = MissionConfig.finalBattleTitleWordStagger
+        let slam = max(0.06, MissionConfig.finalBattleTitleWordSlam)
+        let lines = MissionConfig.finalBattleTitleLines
+        guard !lines.isEmpty else { return }
+
+        let fadeAlpha: CGFloat
+        if age < hold {
+            fadeAlpha = 1
+        } else {
+            fadeAlpha = CGFloat(max(0, 1 - (age - hold) / max(0.01, fade)))
+        }
+        guard fadeAlpha > 0.02 else { return }
+
+        NSColor(calibratedWhite: 0, alpha: 0.55 * fadeAlpha).setFill()
+        NSBezierPath(rect: bounds).fill()
+
+        // Slightly tighter than title death lettering so the long CTA fits.
+        let lineH = Self.halftoneTitleLineHeight(viewHeight: h) * 0.78
+        let blockH = CGFloat(lines.count) * lineH * 1.15
+        let topY = h * 0.55 + blockH * 0.35
+
+        for (li, text) in lines.enumerated() {
+            let enterAt = Float(li) * stagger
+            let local = age - enterAt
+            guard local >= 0 else { continue }
+
+            let slamT = min(1, local / slam)
+            let eased = 1 - (1 - CGFloat(slamT)) * (1 - CGFloat(slamT))
+            let scale: CGFloat = 1.55 - 0.55 * eased
+            let wordAlpha = fadeAlpha * max(0.75, eased)
+            guard wordAlpha > 0.02 else { continue }
+
+            let drawH = lineH * scale
+            let cy = topY - CGFloat(li) * lineH * 1.15
+            var vibX: CGFloat = 0
+            var vibY: CGFloat = 0
+            if slamT >= 1 {
+                let phase = CGFloat(age) * 2.2 + CGFloat(li) * 0.7
+                vibX = sin(phase) * 1.4
+                vibY = cos(phase * 1.15) * 1.8
+            }
+
+            drawHalftoneText(
+                text,
+                center: NSPoint(x: w * 0.5 + vibX, y: cy + vibY),
+                height: drawH,
+                color: peel,
+                fraction: wordAlpha
+            )
+        }
+    }
+
     private func drawClobberComics(w: CGFloat, h: CGFloat) {
         let life = max(0.05, clobberComicFadeSeconds)
         let startW = MissionConfig.clobberComicStartWidth
@@ -649,7 +736,7 @@ final class HUDView: NSView {
         }
         let fillAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: color.withAlphaComponent(0.92),
+            .foregroundColor: color.withAlphaComponent(0.72),
         ]
         (text as NSString).draw(at: NSPoint(x: pad, y: pad), withAttributes: fillAttrs)
 
@@ -673,7 +760,7 @@ final class HUDView: NSView {
                 let r = 1.15 + dens * 1.55
                 let ox = CGFloat(px) + CGFloat((hash % 3) - 1) * 0.15
                 let oy = CGFloat(imgH - 1 - py) + CGFloat(((hash / 3) % 3) - 1) * 0.15
-                color.withAlphaComponent(0.75 + dens * 0.25).setFill()
+                color.withAlphaComponent(0.52 + dens * 0.22).setFill()
                 NSBezierPath(ovalIn: NSRect(x: ox - r, y: oy - r, width: r * 2, height: r * 2)).fill()
             }
         }
@@ -708,37 +795,23 @@ final class HUDView: NSView {
 
     private func drawAirstrikeReadout(cx: CGFloat, y: CGFloat) {
         guard !showTitle else { return }
-        if airstrikeCharge > 0.02 {
-            let label = String(format: "PAINTING TARGET  %d%%", Int(airstrikeCharge * 100))
-            let attrs = labelAttrs(size: 12)
-            let size = (label as NSString).size(withAttributes: attrs)
-            (label as NSString).draw(at: NSPoint(x: cx - size.width * 0.5, y: y + 14), withAttributes: attrs)
-            let barW: CGFloat = 160
-            let bar = NSRect(x: cx - barW * 0.5, y: y, width: barW, height: 8)
-            metalEdge.setFill()
-            NSBezierPath(rect: bar).fill()
-            foe.setFill()
-            NSBezierPath(rect: NSRect(
-                x: bar.minX,
-                y: bar.minY,
-                width: barW * CGFloat(airstrikeCharge),
-                height: 8
-            )).fill()
-            peel.setStroke()
-            let stroke = NSBezierPath(rect: bar)
-            stroke.lineWidth = 1
-            stroke.stroke()
-        } else if airstrikeCool > 0.5 {
-            let mins = Int(airstrikeCool) / 60
-            let secs = Int(airstrikeCool) % 60
-            let label = String(format: "AIRSTRIKE  %d:%02d", mins, secs)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-                .foregroundColor: peelDim,
-            ]
-            let size = (label as NSString).size(withAttributes: attrs)
-            (label as NSString).draw(at: NSPoint(x: cx - size.width * 0.5, y: y), withAttributes: attrs)
-        }
+        // Painting progress only — no cooldown clock (strikes are token-limited).
+        guard airstrikeCharge > 0.02 else { return }
+        let label = String(format: "PAINTING TARGET  %d%%", Int(airstrikeCharge * 100))
+        let attrs = statusPromptAttrs(color: HUDTheme.labelWhite)
+        let size = (label as NSString).size(withAttributes: attrs)
+        drawHUDLabel(label, at: NSPoint(x: cx - size.width * 0.5, y: y + 14), attrs: attrs)
+        let barW: CGFloat = 160
+        let bar = NSRect(x: cx - barW * 0.5, y: y, width: barW, height: 8)
+        metalEdge.setFill()
+        NSBezierPath(rect: bar).fill()
+        foe.setFill()
+        NSBezierPath(rect: NSRect(
+            x: bar.minX,
+            y: bar.minY,
+            width: barW * CGFloat(airstrikeCharge),
+            height: 8
+        )).fill()
     }
 
     private func drawBananaInterior(w: CGFloat, h: CGFloat) {
@@ -750,8 +823,8 @@ final class HUDView: NSView {
         lip.close()
         glass.setFill()
         lip.fill()
-        peelDim.setStroke()
-        lip.lineWidth = 2
+        peelStroke.setStroke()
+        lip.lineWidth = chromeBorder
         lip.stroke()
 
         let dash = NSBezierPath()
@@ -766,9 +839,11 @@ final class HUDView: NSView {
         dash.close()
         metal.setFill()
         dash.fill()
-        peel.setStroke()
-        dash.lineWidth = 2.2
-        dash.stroke()
+        withPeelGlow {
+            peelStroke.setStroke()
+            dash.lineWidth = chromeBorder + 0.2
+            dash.stroke()
+        }
 
         drawGun(from: NSPoint(x: w * 0.34, y: h * 0.02), to: NSPoint(x: w * 0.43, y: h * 0.22), hot: nextGunLeft)
         drawGun(from: NSPoint(x: w * 0.66, y: h * 0.02), to: NSPoint(x: w * 0.57, y: h * 0.22), hot: !nextGunLeft)
@@ -813,9 +888,10 @@ final class HUDView: NSView {
     }
 
     private func drawReticle(cx: CGFloat, cy: CGFloat) {
-        peel.setStroke()
+        let color = HUDTheme.reticle
+        color.setStroke()
         let p = NSBezierPath()
-        p.lineWidth = 1.8
+        p.lineWidth = 1.4
         let s: CGFloat = 15
         p.move(to: NSPoint(x: cx, y: cy + s))
         p.line(to: NSPoint(x: cx + s * 0.45, y: cy + s * 0.45))
@@ -828,7 +904,7 @@ final class HUDView: NSView {
         p.close()
         p.stroke()
         let inner = NSBezierPath()
-        inner.lineWidth = 1.4
+        inner.lineWidth = 1.1
         inner.move(to: NSPoint(x: cx - 5, y: cy))
         inner.line(to: NSPoint(x: cx + 5, y: cy))
         inner.move(to: NSPoint(x: cx, y: cy - 5))
@@ -838,110 +914,234 @@ final class HUDView: NSView {
 
     private func drawTargetReadout(cx: CGFloat, cy: CGFloat) {
         guard let targetName, let frac = targetHealthFrac else { return }
-        let attrs = labelAttrs(size: 10)
+        let attrs = labelAttrs(size: 16)
         let size = (targetName as NSString).size(withAttributes: attrs)
-        (targetName as NSString).draw(at: NSPoint(x: cx - size.width * 0.5, y: cy), withAttributes: attrs)
+        drawHUDLabel(targetName, at: NSPoint(x: cx - size.width * 0.5, y: cy), attrs: attrs)
         let barW: CGFloat = 90
         let bar = NSRect(x: cx - barW * 0.5, y: cy - 14, width: barW, height: 6)
         metalEdge.setFill()
         NSBezierPath(rect: bar).fill()
         foe.setFill()
         NSBezierPath(rect: NSRect(x: bar.minX, y: bar.minY, width: barW * CGFloat(max(0, min(1, frac))), height: 6)).fill()
-        peel.setStroke()
-        let stroke = NSBezierPath(rect: bar)
-        stroke.lineWidth = 1
-        stroke.stroke()
     }
 
-    private func labelAttrs(size: CGFloat = 10) -> [NSAttributedString.Key: Any] {
-        [
-            .font: NSFont.monospacedSystemFont(ofSize: size, weight: .bold),
-            .foregroundColor: peel,
+    private func labelAttrs(size: CGFloat = 16) -> [NSAttributedString.Key: Any] {
+        textAttrs(size: size, color: HUDTheme.labelWhite)
+    }
+
+    /// Top-left HULL / SPRING / CANNON — equal width; heights 3:2:2.
+    private func drawStatusBars(origin: NSPoint) {
+        let barW = HUDTheme.barWidth
+        let hUnit = HUDTheme.barHeight
+        let gap: CGFloat = 6
+        let labelGap: CGFloat = 8
+        let labelAttrs = textAttrs(size: HUDTheme.labelSize, color: HUDTheme.labelWhite)
+        let track = NSColor(calibratedWhite: HUDTheme.barTrackWhite, alpha: HUDTheme.barTrackAlpha)
+
+        let rows: [(label: String, frac: CGFloat, color: NSColor, heightUnits: CGFloat)] = [
+            ("HULL", CGFloat(max(0, min(1, health / 100))), HUDTheme.hullBar, 3),
+            ("SPRING", CGFloat(max(0, min(1, jumpReady))), HUDTheme.springBar, 2),
+            ("CANNON", CGFloat(max(0, min(1, 1 - gunHeat))), HUDTheme.cannonBar, 2),
         ]
-    }
 
-    private func drawCommandPanel(origin: NSPoint) {
-        let rect = NSRect(x: origin.x, y: origin.y, width: 178, height: 224)
-        angledPanel(rect, notch: 16).fill(with: metal)
-        angledPanel(rect, notch: 16).stroke(with: peel, width: 1.6)
-        ("COCKPIT" as NSString).draw(at: NSPoint(x: origin.x + 10, y: origin.y + 202), withAttributes: labelAttrs())
-        let rows: [String]
-        switch controlModeName {
-        case "cave":
-            rows = [
-                "E  TAKE",
-                "L  LEAVE",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-            ]
-        case "onFoot":
-            rows = [
-                "W/S  WALK",
-                "A/D  STRAFE",
-                "MOUSE  LOOK",
-                "T  SNIPER",
-                "FIRE  LASER",
-                "E  BOARD",
-                "E  ENTER",
-                "",
-                "",
-                "",
-            ]
-        default:
-            rows = [
-                "W/S  THROTTLE",
-                "WW  SPRINT",
-                "A/D  STRAFE",
-                "MOUSE  AIM",
-                "SPACE  FIRE",
-                "HOLD F  PEEL",
-                "Z  ZOMBIE",
-                "HOLD X  STRIKE",
-                "SHIFT  JETS/BOOST",
-                "E  EJECT",
-            ]
+        var y = origin.y
+        for row in rows {
+            let barH = hUnit * row.heightUnits
+            y -= barH
+            let trackRect = NSRect(x: origin.x, y: y, width: barW, height: barH)
+            track.setFill()
+            NSBezierPath(rect: trackRect).fill()
+            if row.frac > 0.001 {
+                row.color.setFill()
+                NSBezierPath(rect: NSRect(
+                    x: trackRect.minX,
+                    y: trackRect.minY,
+                    width: trackRect.width * row.frac,
+                    height: trackRect.height
+                )).fill()
+            }
+            let labelSize = (row.label as NSString).size(withAttributes: labelAttrs)
+            let labelY = y + (barH - labelSize.height) * 0.5
+            drawHUDLabel(
+                row.label,
+                at: NSPoint(x: trackRect.maxX + labelGap, y: labelY),
+                attrs: labelAttrs
+            )
+            y -= gap
         }
-        for (i, row) in rows.enumerated() where !row.isEmpty {
-            (row as NSString).draw(
-                at: NSPoint(x: origin.x + 12, y: origin.y + 180 - CGFloat(i) * 16),
-                withAttributes: labelAttrs(size: 9)
+
+        if let frac = scrapBuildProgress, let name = scrapBuildLabel, !name.isEmpty {
+            let barH = hUnit * 2
+            y -= barH
+            let trackRect = NSRect(x: origin.x, y: y, width: barW, height: barH)
+            track.setFill()
+            NSBezierPath(rect: trackRect).fill()
+            let fill = CGFloat(max(0, min(1, frac)))
+            if fill > 0.001 {
+                HUDTheme.springBar.setFill()
+                NSBezierPath(rect: NSRect(
+                    x: trackRect.minX,
+                    y: trackRect.minY,
+                    width: trackRect.width * fill,
+                    height: trackRect.height
+                )).fill()
+            }
+            let labelSize = (name as NSString).size(withAttributes: labelAttrs)
+            let labelY = y + (barH - labelSize.height) * 0.5
+            drawHUDLabel(
+                name,
+                at: NSPoint(x: trackRect.maxX + labelGap, y: labelY),
+                attrs: labelAttrs
             )
         }
-        (vehicleName as NSString).draw(at: NSPoint(x: origin.x + 12, y: origin.y + 8), withAttributes: labelAttrs())
     }
 
-    private func drawInteractionPrompt(w: CGFloat, h: CGFloat) {
-        guard let interactionPrompt, !interactionPrompt.isEmpty else { return }
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 14, weight: .bold),
-            .foregroundColor: peel,
+    /// Paused scrap-yard showroom — dual model holes, selection dot under each craft.
+    private func drawBuildMenu(w: CGFloat, h: CGFloat) {
+        let cols = buildMenuColumns
+        let colCount = max(1, cols.count)
+        let gap: CGFloat = 36
+        let cardW = min(280, (min(640, w * 0.74) - gap) / CGFloat(colCount))
+        let cardH: CGFloat = min(220, h * 0.30)
+        let totalW = cardW * CGFloat(colCount) + gap * CGFloat(colCount - 1)
+        let originX = (w - totalW) * 0.5
+        let cardY = h * 0.54 - cardH * 0.5
+
+        let outer = NSBezierPath(rect: bounds)
+        for i in 0..<colCount {
+            let x = originX + CGFloat(i) * (cardW + gap)
+            let hole = NSBezierPath(rect: NSRect(x: x, y: cardY, width: cardW, height: cardH))
+            outer.append(hole.reversed)
+        }
+        NSColor.black.setFill()
+        outer.fill()
+
+        drawCenteredPrompt("SCRAP YARD", y: h * 0.88, color: HUDTheme.labelWhite)
+
+        for (i, col) in cols.enumerated() {
+            let selected = i == buildMenuSelectedIndex
+            let x = originX + CGFloat(i) * (cardW + gap)
+            let cx = x + cardW * 0.5
+
+            // Selection pip under the model — filled when active, hollow when not.
+            let dotR: CGFloat = selected ? 7 : 5.5
+            let dotY = cardY - 14
+            let dot = NSBezierPath(ovalIn: NSRect(
+                x: cx - dotR,
+                y: dotY - dotR,
+                width: dotR * 2,
+                height: dotR * 2
+            ))
+            if selected {
+                HUDTheme.peelStroke.setFill()
+                dot.fill()
+            } else {
+                peelTextDim.withAlphaComponent(0.7).setStroke()
+                dot.lineWidth = 1.5
+                dot.stroke()
+            }
+
+            let nameAttrs = textAttrs(
+                size: selected ? 18 : 15,
+                color: selected ? HUDTheme.labelWhite : peelTextDim
+            )
+            let nameSize = (col.name as NSString).size(withAttributes: nameAttrs)
+            drawHUDLabel(
+                col.name,
+                at: NSPoint(x: cx - nameSize.width * 0.5, y: cardY - 38),
+                attrs: nameAttrs
+            )
+            let meta = "\(col.cost) SCRAP  ·  \(col.seconds)s"
+            let metaAttrs = textAttrs(size: 13, color: selected ? HUDTheme.peelText : peelTextDim)
+            let metaSize = (meta as NSString).size(withAttributes: metaAttrs)
+            drawHUDLabel(
+                meta,
+                at: NSPoint(x: cx - metaSize.width * 0.5, y: cardY - 58),
+                attrs: metaAttrs
+            )
+        }
+
+        let scrapY = min(cardY - 86, h * 0.18)
+        drawCenteredPrompt("YOU HAVE  \(buildMenuScrap) SCRAP", y: scrapY, color: HUDTheme.labelWhite)
+
+        if let flash = buildMenuFlash, !flash.isEmpty {
+            drawCenteredPrompt(flash, y: scrapY - 28, color: foe)
+        } else {
+            drawCenteredPrompt("SPACE BUY  ·  ← →  ·  B / ESC", y: scrapY - 28, color: peelTextDim)
+        }
+    }
+
+    /// Top-right — LIVES, ENEMY BASES, SCRAP (no box).
+    private func drawRightStack(w: CGFloat, h: CGFloat) {
+        let pad: CGFloat = 18
+        let lineH: CGFloat = 18
+        let white = textAttrs(size: HUDTheme.labelSize, color: HUDTheme.labelWhite)
+
+        var livesLine = "LIVES "
+        for i in 0..<max(0, livesMax) {
+            livesLine += i < livesRemaining ? "●" : "○"
+            if i + 1 < livesMax { livesLine += " " }
+        }
+
+        let lines = [
+            livesLine,
+            "ENEMY BASES  \(recyclersAlive)/\(recyclersTotal)",
+            "SCRAP  \(score)",
         ]
-        let size = (interactionPrompt as NSString).size(withAttributes: attrs)
-        let y = h * 0.34
-        let pad = NSRect(x: (w - size.width) * 0.5 - 14, y: y - 6, width: size.width + 28, height: size.height + 12)
-        angledPanel(pad, notch: 8).fill(with: metal)
-        angledPanel(pad, notch: 8).stroke(with: peel, width: 1.4)
-        (interactionPrompt as NSString).draw(
-            at: NSPoint(x: (w - size.width) * 0.5, y: y),
-            withAttributes: attrs
-        )
+
+        var y = h - pad - 16
+        for text in lines {
+            let size = (text as NSString).size(withAttributes: white)
+            drawHUDLabel(text, at: NSPoint(x: w - pad - size.width, y: y), attrs: white)
+            y -= lineH
+        }
+    }
+
+    /// Center-right — PEEL / ZOMBIE / BIG BANANA.
+    private func drawWeaponStack(w: CGFloat, h: CGFloat) {
+        let pad: CGFloat = 18
+        let lineH: CGFloat = 18
+        let lines: [(String, [NSAttributedString.Key: Any])] = [
+            ("PEEL (F)  \(grenadeAmmo)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.flesh)),
+            ("ZOMBIE (Z)  \(zombieCharges)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.zombieText)),
+            ("BIG BANANA (X)  \(airstrikeTokens)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.bigBananaText)),
+        ]
+
+        // Vertically centered on the right edge.
+        var y = h * 0.5 + lineH
+        for (text, attrs) in lines {
+            let size = (text as NSString).size(withAttributes: attrs)
+            drawHUDLabel(text, at: NSPoint(x: w - pad - size.width, y: y), attrs: attrs)
+            y -= lineH
+        }
+    }
+
+    private func fillHUDPanel(_ path: NSBezierPath) {
+        path.fill(with: metal)
+    }
+
+    private func strokeHUDPanel(_ path: NSBezierPath, color: NSColor = HUDTheme.peelStroke, width: CGFloat? = nil) {
+        guard HUDTheme.drawBoxBorders else { return }
+        let w = width ?? chromeBorder
+        withPeelGlow {
+            path.stroke(with: color, width: w)
+        }
+    }
+
+    private var radarRing: NSColor { HUDTheme.fleshStroke }
+    private var radarRingDim: NSColor { HUDTheme.flesh.withAlphaComponent(0.55) }
+
+    private func drawInteractionPrompt(w: CGFloat, h: CGFloat, belowReticleY: CGFloat? = nil) {
+        guard let interactionPrompt, !interactionPrompt.isEmpty else { return }
+        let reticleY = belowReticleY ?? (h * 0.50)
+        drawStatusPrompt(interactionPrompt, belowReticleY: reticleY)
     }
 
     private func drawPillStatus() {
         guard let pillStatusLine, let pt = pillStatusScreenPoint else { return }
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
-            .foregroundColor: NSColor.white,
-        ]
+        let attrs = textAttrs(size: 16, color: HUDTheme.labelWhite)
         let size = (pillStatusLine as NSString).size(withAttributes: attrs)
-        let origin = NSPoint(x: pt.x - size.width * 0.5, y: pt.y)
-        (pillStatusLine as NSString).draw(at: origin, withAttributes: attrs)
+        drawHUDLabel(pillStatusLine, at: NSPoint(x: pt.x - size.width * 0.5, y: pt.y), attrs: attrs)
     }
 
     /// Flat Zelda shop: solid black with a plain rectangular peek for the 3D prize.
@@ -977,31 +1177,14 @@ final class HUDView: NSView {
             case .raspberryBrigade: "RASPBERRY BRIGADE"
             }
         } ?? "CAVE")
-        let ta: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 22, weight: .bold),
-            .foregroundColor: NSColor.white,
-            .kern: 2.0,
-        ]
-        let ts = (title as NSString).size(withAttributes: ta)
-        (title as NSString).draw(
-            at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.72),
-            withAttributes: ta
-        )
+        drawCenteredPrompt(title, y: h * 0.72, color: HUDTheme.labelWhite)
 
         if !cavePrizeLooted, let kind = cavePrizeKind, !CaveBuilder.usesFloatingShopPrize(kind) {
             drawCavePrizeIcon(kind, center: NSPoint(x: w * 0.5, y: h * 0.48), size: 300)
         }
 
-        let prompt = interactionPrompt ?? (cavePrizeLooted ? "L  LEAVE" : "E  TAKE   ·   L  LEAVE")
-        let pa: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 16, weight: .bold),
-            .foregroundColor: peel,
-        ]
-        let ps = (prompt as NSString).size(withAttributes: pa)
-        (prompt as NSString).draw(
-            at: NSPoint(x: (w - ps.width) * 0.5, y: h * 0.18),
-            withAttributes: pa
-        )
+        let prompt = interactionPrompt ?? (cavePrizeLooted ? "LEAVE (L)" : "TAKE (E)  ·  LEAVE (L)")
+        drawCenteredPrompt(prompt, y: h * 0.18)
     }
 
     private func drawCavePrizeIcon(_ kind: CaveLootKind, center: NSPoint, size: CGFloat) {
@@ -1020,8 +1203,7 @@ final class HUDView: NSView {
             drawLemonScoutPrize(center: center, size: size)
         case .nukeToken:
             // Simple still banana silhouette (~300px).
-            let peelC = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
-            peelC.setFill()
+            peel.setFill()
             let path = NSBezierPath()
             let s = size * 0.5
             path.move(to: NSPoint(x: center.x - s * 0.15, y: center.y + s * 0.85))
@@ -1044,8 +1226,7 @@ final class HUDView: NSView {
             path.fill()
         case .peelPack:
             // Floating shop prize usually covers this; keep a flat fallback pile.
-            let peelC = NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.12, alpha: 1)
-            peelC.setFill()
+            peel.setFill()
             for i in 0..<3 {
                 let ox = center.x + CGFloat(i - 1) * size * 0.22
                 let oy = center.y + CGFloat(i % 2) * size * 0.08
@@ -1166,122 +1347,44 @@ final class HUDView: NSView {
         }
 
         let hint = sniperScopeReadout.isEmpty ? (locked ? "ON TARGET" : "NO TARGET") : sniperScopeReadout
-        let ha: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
-            .foregroundColor: ink,
-        ]
+        let ha = textAttrs(size: HUDTheme.labelSize, color: ink)
         let hs = (hint as NSString).size(withAttributes: ha)
-        (hint as NSString).draw(at: NSPoint(x: cx - hs.width * 0.5, y: cy - r * 0.78), withAttributes: ha)
+        drawHUDLabel(hint, at: NSPoint(x: cx - hs.width * 0.5, y: cy - r * 0.78), attrs: ha)
     }
 
     private func drawSniperAmmo(w: CGFloat, h: CGFloat) {
         let label = "LASER  \(sniperAmmo)/\(sniperAmmoMax)"
-        let color = sniperAmmo > 0 ? peel : foe
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
-            .foregroundColor: color,
-        ]
+        let armed = sniperAmmo > 0
+        let color = armed ? HUDTheme.labelWhite : foe
+        let attrs = textAttrs(size: HUDTheme.labelSize, color: color)
         let size = (label as NSString).size(withAttributes: attrs)
-        let origin = NSPoint(x: w - size.width - 28, y: h * 0.42)
-        let pad = NSRect(x: origin.x - 10, y: origin.y - 4, width: size.width + 20, height: size.height + 8)
-        angledPanel(pad, notch: 6).fill(with: metal)
-        angledPanel(pad, notch: 6).stroke(with: color, width: 1.2)
-        (label as NSString).draw(at: origin, withAttributes: attrs)
-    }
-
-    private func drawScrap(cx: CGFloat, y: CGFloat) {
-        let width: CGFloat = shieldFrac > 0.02 || airstrikeTokens > 0 ? 420 : 300
-        let rect = NSRect(x: cx - width * 0.5, y: y - 8, width: width, height: 28)
-        angledPanel(rect, notch: 10).fill(with: metal)
-        angledPanel(rect, notch: 10).stroke(with: peel, width: 1.6)
-        let shieldBit = shieldFrac > 0.02 ? String(format: "  SHIELD %d%%", Int(shieldFrac * 100)) : ""
-        let nukeBit = airstrikeTokens > 0 ? "  BIG SHOT +\(airstrikeTokens)" : ""
-        let text = "SCRAP  \(score)     HULL  \(Int(health))     LIVES  \(livesRemaining)/\(livesMax)\(shieldBit)\(nukeBit)"
-        let attrs = labelAttrs(size: 11)
-        let size = (text as NSString).size(withAttributes: attrs)
-        (text as NSString).draw(at: NSPoint(x: cx - size.width * 0.5, y: y - 2), withAttributes: attrs)
-    }
-
-    private func drawBaseBar(cx: CGFloat, y: CGFloat) {
-        let width: CGFloat = 390
-        let rect = NSRect(x: cx - width * 0.5, y: y - 8, width: width, height: 26)
-        angledPanel(rect, notch: 10).fill(with: metal)
-        angledPanel(rect, notch: 10).stroke(with: peel, width: 1.6)
-
-        let label = "BASES \(recyclersAlive)/\(recyclersTotal)"
-        (label as NSString).draw(at: NSPoint(x: rect.minX + 10, y: y - 2), withAttributes: labelAttrs(size: 10))
-
-        let pipCount = max(recyclerPips.count, 7)
-        for i in 0..<pipCount {
-            let alive = i < recyclerPips.count ? recyclerPips[i] : false
-            let px = rect.minX + 110 + CGFloat(i) * 14
-            let pip = NSRect(x: px, y: y + 2, width: 11, height: 8)
-            let fill: NSColor
-            if alive, i < recyclerPipColors.count {
-                fill = recyclerPipColors[i]
-            } else if alive {
-                fill = foe
-            } else {
-                fill = metalEdge
-            }
-            fill.setFill()
-            NSBezierPath(rect: pip).fill()
-            peel.setStroke()
-            let stroke = NSBezierPath(rect: pip)
-            stroke.lineWidth = 1
-            stroke.stroke()
-        }
-
-        let bar = NSRect(x: rect.minX + 220, y: y + 2, width: 70, height: 8)
-        metalEdge.setFill()
-        NSBezierPath(rect: bar).fill()
-        foe.setFill()
-        NSBezierPath(rect: NSRect(
-            x: bar.minX,
-            y: bar.minY,
-            width: bar.width * CGFloat(max(0, min(1, enemyBaseFrac))),
-            height: bar.height
-        )).fill()
-        peel.setStroke()
-        let stroke = NSBezierPath(rect: bar)
-        stroke.lineWidth = 1
-        stroke.stroke()
-
-        let hostiles = "HOST \(hostilesAlive)/\(hostilesTotal)"
-        (hostiles as NSString).draw(at: NSPoint(x: bar.maxX + 8, y: y - 2), withAttributes: labelAttrs(size: 9))
+        drawHUDLabel(label, at: NSPoint(x: w - size.width - 28, y: h * 0.42), attrs: attrs)
     }
 
     private func drawRadar(cx: CGFloat, cy: CGFloat) {
         let r: CGFloat = 78
-        let housing = NSRect(x: cx - r - 8, y: cy - r - 8, width: (r + 8) * 2, height: (r + 8) * 2)
-        metal.setFill()
-        NSBezierPath(ovalIn: housing).fill()
-        peel.setStroke()
-        let houseStroke = NSBezierPath(ovalIn: housing)
-        houseStroke.lineWidth = 2
-        houseStroke.stroke()
-
         let oval = NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.04, alpha: 0.9).setFill()
+        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.04, alpha: HUDTheme.radarDiscAlpha).setFill()
         NSBezierPath(ovalIn: oval).fill()
-        peelDim.setStroke()
+        radarRing.setStroke()
         let ring = NSBezierPath(ovalIn: oval)
-        ring.lineWidth = 1.4
+        ring.lineWidth = 1.2
         ring.stroke()
+        radarRingDim.setStroke()
         NSBezierPath(ovalIn: oval.insetBy(dx: r * 0.38, dy: r * 0.38)).stroke()
 
         let grid = NSBezierPath()
-        grid.lineWidth = 0.7
+        grid.lineWidth = 0.5
         grid.move(to: NSPoint(x: cx - r, y: cy))
         grid.line(to: NSPoint(x: cx + r, y: cy))
         grid.move(to: NSPoint(x: cx, y: cy - r))
         grid.line(to: NSPoint(x: cx, y: cy + r))
-        peel.withAlphaComponent(0.35).setStroke()
+        HUDTheme.flesh.withAlphaComponent(0.35).setStroke()
         grid.stroke()
-        peel.setStroke()
+        radarRing.setStroke()
 
         let needle = NSBezierPath()
-        needle.lineWidth = 1.4
+        needle.lineWidth = 1.1
         needle.move(to: NSPoint(x: cx, y: cy))
         needle.line(to: NSPoint(x: cx, y: cy + r - 8))
         needle.stroke()
@@ -1356,112 +1459,13 @@ final class HUDView: NSView {
             }
         }
 
-        peel.setFill()
+        HUDTheme.flesh.setFill()
         let tri = NSBezierPath()
         tri.move(to: NSPoint(x: cx, y: cy + 7))
         tri.line(to: NSPoint(x: cx - 5, y: cy - 5))
         tri.line(to: NSPoint(x: cx + 5, y: cy - 5))
         tri.close()
         tri.fill()
-    }
-
-    private func drawWeapon(origin: NSPoint) {
-        let rect = NSRect(x: origin.x, y: origin.y, width: 178, height: 124)
-        angledPanel(rect, notch: 14).fill(with: metal)
-        let critical = health <= 35
-        if critical {
-            let pulse = 0.35 + 0.65 * CGFloat(0.5 + 0.5 * sin(titleBlinkPhase * 7))
-            // Outer glow — large pulsing red frame around the whole panel.
-            let outer = rect.insetBy(dx: -10, dy: -10)
-            angledPanel(outer, notch: 18).stroke(
-                with: foe.withAlphaComponent(pulse * 0.35),
-                width: 10
-            )
-            let mid = rect.insetBy(dx: -5, dy: -5)
-            angledPanel(mid, notch: 16).stroke(
-                with: foe.withAlphaComponent(pulse * 0.7),
-                width: 5.5
-            )
-            angledPanel(rect, notch: 14).stroke(
-                with: foe.withAlphaComponent(pulse),
-                width: 3.5
-            )
-        } else {
-            angledPanel(rect, notch: 14).stroke(with: peel, width: 1.6)
-        }
-
-        metalEdge.setFill()
-        NSBezierPath(rect: NSRect(x: origin.x + 10, y: origin.y + 22, width: 12, height: 84)).fill()
-        peel.setFill()
-        NSBezierPath(rect: NSRect(
-            x: origin.x + 10,
-            y: origin.y + 22,
-            width: 12,
-            height: 84 * CGFloat(max(0, min(1, health / 100)))
-        )).fill()
-        // Jet fuel bar
-        metalEdge.setFill()
-        NSBezierPath(rect: NSRect(x: origin.x + 26, y: origin.y + 22, width: 8, height: 84)).fill()
-        lamp.setFill()
-        NSBezierPath(rect: NSRect(
-            x: origin.x + 26,
-            y: origin.y + 22,
-            width: 8,
-            height: 84 * CGFloat(max(0, min(1, jumpReady)))
-        )).fill()
-
-        ("GUNS" as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 96), withAttributes: labelAttrs())
-        let left = nextGunLeft ? "> TWIN L" : "  TWIN L"
-        let right = nextGunLeft ? "  TWIN R" : "> TWIN R"
-        (left as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 76), withAttributes: labelAttrs())
-        (right as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 60), withAttributes: labelAttrs())
-
-        // Heat bar under the twin readout.
-        let heatLabel = gunOverheated ? "OVERHEAT" : String(format: "HEAT  %d%%", Int(gunHeat * 100))
-        let heatColor = gunOverheated ? foe : (gunHeat > 0.7 ? foe : peel)
-        let heatAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: heatColor,
-        ]
-        (heatLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 46), withAttributes: heatAttrs)
-        metalEdge.setFill()
-        NSBezierPath(rect: NSRect(x: origin.x + 44, y: origin.y + 40, width: 120, height: 4)).fill()
-        heatColor.setFill()
-        NSBezierPath(rect: NSRect(
-            x: origin.x + 44,
-            y: origin.y + 40,
-            width: 120 * CGFloat(max(0, min(1, gunHeat))),
-            height: 4
-        )).fill()
-
-        let peelLabel: String
-        if grenadeAmmo <= 0 {
-            peelLabel = "PEEL  EMPTY"
-        } else if grenadeCharge > 0.02 {
-            peelLabel = String(format: "PEEL  %d  %d%%", grenadeAmmo, Int(grenadeCharge * 100))
-        } else {
-            peelLabel = String(format: "PEEL  %d   F", grenadeAmmo)
-        }
-        let peelAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: grenadeAmmo <= 0 ? foe : peel,
-        ]
-        (peelLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 24), withAttributes: peelAttrs)
-
-        let zombieLabel: String
-        if zombieCool > 0.05, zombieCharges > 0 {
-            zombieLabel = String(format: "ZOMBIE Z (%d left)  %.0fs", zombieCharges, zombieCool)
-        } else {
-            zombieLabel = String(format: "ZOMBIE Z (%d left)", zombieCharges)
-        }
-        let zombieColor = zombieCharges <= 0
-            ? peelDim
-            : (zombieCool > 0.05 ? foe : NSColor(calibratedRed: 0.35, green: 0.9, blue: 0.3, alpha: 1))
-        let zombieAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .bold),
-            .foregroundColor: zombieColor,
-        ]
-        (zombieLabel as NSString).draw(at: NSPoint(x: origin.x + 44, y: origin.y + 8), withAttributes: zombieAttrs)
     }
 
     private func angledPanel(_ rect: NSRect, notch: CGFloat) -> NSBezierPath {

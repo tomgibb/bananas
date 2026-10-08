@@ -33,6 +33,8 @@ enum AppPreferences {
             Key.conversationContentHeight: defaultConversationContentSize.height,
             Key.friendsContentWidth: defaultFriendsContentWidth,
         ])
+        // Classic-only: migrate anyone still on Current.
+        UserDefaults.standard.set(Appearance.classic.rawValue, forKey: Key.appearance)
         migrateLegacyConversationWindowFrames()
     }
 
@@ -77,13 +79,10 @@ enum AppPreferences {
         UserDefaults.standard.removeObject(forKey: Key.displayName)
     }
 
+    /// Always Classic — Current chrome is retired.
     static var appearance: Appearance {
-        get {
-            Appearance(rawValue: UserDefaults.standard.string(forKey: Key.appearance) ?? "") ?? .classic
-        }
-        set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: Key.appearance)
-        }
+        get { .classic }
+        set { UserDefaults.standard.set(Appearance.classic.rawValue, forKey: Key.appearance) }
     }
 
     static var showsStatusMessages: Bool {

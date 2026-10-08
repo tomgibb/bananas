@@ -71,6 +71,14 @@ public final class FolderMusicPlayerPlugin: AppPlugin {
             controller.onLayoutInvalidated = { [weak self] in
                 self?.host?.invalidateMainPanelLayout()
             }
+            controller.onLaunchVisualizer = { [weak self] in
+                guard let self,
+                      let launch = self.host?
+                        .otherPluginLaunches(excluding: Self.pluginID)
+                        .first(where: { $0.id == "bananascope" })
+                else { return }
+                launch.action()
+            }
             player = controller
         }
         guard let player else { return }

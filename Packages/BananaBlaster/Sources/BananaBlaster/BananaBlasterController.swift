@@ -15,6 +15,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
     private var hudTimer: Timer?
+    private var powerObservers: [NSObjectProtocol] = []
 
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
@@ -45,19 +46,16 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     public override func viewDidAppear() {
         super.viewDidAppear()
         installMonitors()
-        scnView?.isPlaying = true
+        installPowerObservers()
+        syncPlayback()
         view.window?.makeFirstResponder(scnView)
-        startHUDTimer()
     }
 
     public override func viewWillDisappear() {
         super.viewWillDisappear()
         removeMonitors()
-        session?.input.clearHeld()
-        session?.input.releaseMouse()
-        scnView?.isPlaying = false
-        hudTimer?.invalidate()
-        hudTimer = nil
+        removePowerObservers()
+        stopPlayback()
     }
 
     public func applyAppearance(_ appearance: Appearance) {
@@ -66,6 +64,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
 
     func tearDown() {
         removeMonitors()
+        removePowerObservers()
         hudTimer?.invalidate()
         hudTimer = nil
         session?.tearDown()
@@ -103,6 +102,54 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud?.showClickHint = false
         hud?.needsDisplay = true
         view.window?.makeFirstResponder(scnView)
+    }
+
+    /// SceneKit keeps a display link alive for as long as `isPlaying` is true.
+    /// Stop it when the window is covered, miniaturized, or the app is in the background.
+    private func installPowerObservers() {
+        removePowerObservers()
+        let center = NotificationCenter.default
+        if let window = view.window {
+            powerObservers.append(center.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                self?.syncPlayback()
+            })
+        }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            powerObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.syncPlayback()
+            })
+        }
+    }
+
+    private func removePowerObservers() {
+        for token in powerObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        powerObservers.removeAll()
+    }
+
+    private func syncPlayback() {
+        let onScreen = view.window?.occlusionState.contains(.visible) == true
+        if onScreen && NSApp.isActive {
+            scnView?.isPlaying = true
+            if hudTimer == nil { startHUDTimer() }
+        } else {
+            stopPlayback()
+        }
+    }
+
+    private func stopPlayback() {
+        scnView?.isPlaying = false
+        hudTimer?.invalidate()
+        hudTimer = nil
+        session?.input.clearHeld()
+        if session?.input.state.mouseCaptured == true {
+            session?.input.releaseMouse()
+        }
     }
 
     private func startHUDTimer() {
@@ -161,8 +208,20 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.interactionPrompt = session.interactionPrompt
         hud.cavePrizeKind = session.cavePrizeKind
         hud.cavePrizeLooted = session.cavePrizeLooted
+        hud.buildMenuOpen = session.buildMenuOpen
+        hud.buildMenuSelectedIndex = session.buildMenuCraft.rawValue
+        hud.buildMenuColumns = ScrapCraftKind.allCases.map {
+            ($0.displayName, $0.scrapCost, Int($0.buildSeconds.rounded()))
+        }
+        hud.buildMenuScrap = session.score
+        hud.buildMenuFlash = session.buildMenuFlash
+        hud.scrapBuildProgress = session.scrapBuildProgress
+        hud.scrapBuildLabel = session.scrapBuildLabel
+        hud.scrapReadyLine = session.scrapReadyLine
+        hud.scrapReadyVisible = session.scrapReadyVisible
         hud.pillStatusLine = session.pillStatusLine
         hud.clobberTitleAge = session.clobberTitleAge
+        hud.finalBattleTitleAge = session.finalBattleTitleAge
         hud.clobberComicFadeSeconds = MissionConfig.clobberComicFadeSeconds
         hud.clobberComicMaxWidth = MissionConfig.clobberComicMaxWidth
         hud.clobberComicEdgeInset = MissionConfig.clobberComicEdgeInset
@@ -223,13 +282,13 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
             hud.showLoading = false
             hud.deathOverlay = MissionConfig.playerWinMessage
             hud.missionOverlay = nil
-            hud.missionHint = "R  RESTART"
+            hud.missionHint = "RESTART? PRESS R"
         case .lost:
             hud.showTitle = false
             hud.showLoading = false
             hud.deathOverlay = session.loseMessage
             hud.missionOverlay = nil
-            hud.missionHint = "R  RESTART"
+            hud.missionHint = "RESTART? PRESS R"
         }
         hud.needsDisplay = true
         if view.window?.isKeyWindow != true {

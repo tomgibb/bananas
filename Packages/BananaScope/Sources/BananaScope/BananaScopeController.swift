@@ -6,13 +6,22 @@ import Metal
 import MetalKit
 
 public final class BananaScopeController: NSViewController, PluginContentControlling {
+    /// Master switch for MilkDrop + Presets… chrome (vs Metal-only effect popup).
+    static let presetsEnabled = true
+    /// `true` → full CotC editor (Keep/Submit). `false` → curated keepers list only.
+    static let presetsEditorEnabled = false
+
     private static let effectKey = "effect"
+    private static let engineKey = "engine"
     private static let syncKey = "syncToMusic"
     private static let pixelatedKey = "pixelated"
+    private static let presetKey = "milkDropPreset"
+    private static let presetPathKey = "milkDropPresetPath"
 
     private var appearance: Appearance
     private let defaults: PluginDefaults
 
+    private var engineKind: VisualizerEngineKind
     private var effect: VisualizerEffect
     private var paletteIndex: Int
     private var syncToMusic: Bool
@@ -20,14 +29,18 @@ public final class BananaScopeController: NSViewController, PluginContentControl
 
     private let stage = NSView()
     private var metalView: VisualizerView?
+    private var projectMView: ProjectMView?
     private var renderer: BananaScopeRenderer?
     private var chrome: NSView?
     private var effectControl: NSControl?
+    private var presetsButton: NSButton?
     private var syncControl: NSButton?
     private var pixelControl: NSButton?
+    private var milkBrowser: MilkDropBrowserController?
 
     private var hideTimer: Timer?
     private var providerTimer: Timer?
+    private var chromeActivityWorkItem: DispatchWorkItem?
     private var eventMonitor: Any?
     private var fullscreenWindow: NSWindow?
     private var isFullscreen = false
@@ -36,6 +49,12 @@ public final class BananaScopeController: NSViewController, PluginContentControl
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
         self.defaults = defaults
+        if Self.presetsEnabled {
+            let engineRaw = defaults.string(forKey: Self.engineKey) ?? VisualizerEngineKind.metal.rawValue
+            self.engineKind = VisualizerEngineKind(rawValue: engineRaw) ?? .metal
+        } else {
+            self.engineKind = .metal
+        }
         self.effect = VisualizerEffect.from(id: defaults.string(forKey: Self.effectKey))
         self.syncToMusic = defaults.bool(forKey: Self.syncKey)
         self.pixelated = defaults.string(forKey: Self.pixelatedKey) != "0"
@@ -63,6 +82,7 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         super.viewDidLoad()
         buildStage()
         rebuildChrome()
+        applyEngineVisibility()
         showChrome()
     }
 
@@ -70,7 +90,11 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         super.viewDidAppear()
         installKeyMonitor()
         startProviderTimer()
-        metalView?.isPaused = false
+        if engineKind == .metal {
+            metalView?.isPaused = false
+        } else {
+            projectMView?.resume()
+        }
     }
 
     public override func viewWillDisappear() {
@@ -81,6 +105,7 @@ public final class BananaScopeController: NSViewController, PluginContentControl
             providerTimer?.invalidate()
             providerTimer = nil
             metalView?.isPaused = true
+            projectMView?.pause()
         }
     }
 
@@ -95,10 +120,15 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         hideTimer = nil
         providerTimer?.invalidate()
         providerTimer = nil
+        chromeActivityWorkItem?.cancel()
+        chromeActivityWorkItem = nil
         removeKeyMonitor()
         exitFullscreen()
         metalView?.isPaused = true
         metalView?.delegate = nil
+        projectMView?.stop()
+        milkBrowser?.closeWindow()
+        milkBrowser = nil
         renderer = nil
     }
 
@@ -126,7 +156,7 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         metal.preferredFramesPerSecond = 60
         metal.autoResizeDrawable = true
         metal.onDoubleClick = { [weak self] in self?.cyclePalette() }
-        metal.onMouseActivity = { [weak self] in self?.showChrome() }
+        metal.onMouseActivity = { [weak self] in self?.scheduleShowChrome() }
         stage.addSubview(metal)
         NSLayoutConstraint.activate([
             metal.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
@@ -143,20 +173,42 @@ public final class BananaScopeController: NSViewController, PluginContentControl
             renderer.pixelated = pixelated
             metal.delegate = renderer
             self.renderer = renderer
-        } else {
-            let label = NSTextField(labelWithString: "Metal is required for BananaScope.")
-            label.textColor = .white
-            label.translatesAutoresizingMaskIntoConstraints = false
-            stage.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: stage.centerXAnchor),
-                label.centerYAnchor.constraint(equalTo: stage.centerYAnchor),
-            ])
         }
+
+        guard Self.presetsEnabled else { return }
+
+        let milk = ProjectMView(frame: .zero)
+        milk.translatesAutoresizingMaskIntoConstraints = false
+        milk.isHidden = true
+        milk.syncToMusic = syncToMusic
+        milk.preferredPresetName = defaults.string(forKey: Self.presetKey)
+        if let relative = defaults.string(forKey: Self.presetPathKey), !relative.isEmpty {
+            let local = MilkDropPresetCatalog.localURL(for: relative)
+            if FileManager.default.fileExists(atPath: local.path) {
+                milk.preferredPresetFilePath = local.path
+            }
+        }
+        milk.onDoubleClick = { [weak self] in
+            self?.showPresetBrowser()
+        }
+        milk.onMouseActivity = { [weak self] in self?.scheduleShowChrome() }
+        milk.onPresetChanged = { [weak self] in
+            self?.persistPresetName()
+        }
+        stage.addSubview(milk)
+        NSLayoutConstraint.activate([
+            milk.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
+            milk.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
+            milk.topAnchor.constraint(equalTo: stage.topAnchor),
+            milk.bottomAnchor.constraint(equalTo: stage.bottomAnchor),
+        ])
+        projectMView = milk
     }
 
     private func rebuildChrome() {
         chrome?.removeFromSuperview()
+        effectControl = nil
+        presetsButton = nil
         let bar = ConfigBarView()
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.classic = appearance == .classic
@@ -170,39 +222,57 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         chrome = bar
 
         let classic = appearance == .classic
-        let popup = makeEffectControl(classic: classic)
-        let classicBox = makeCheckbox(
-            title: "Classic",
-            on: pixelated,
-            classic: classic,
-            action: #selector(pixelatedChanged(_:))
-        )
         let syncBox = makeCheckbox(
             title: "Sync to music",
             on: syncToMusic,
             classic: classic,
             action: #selector(syncChanged(_:))
         )
-        effectControl = popup
-        pixelControl = classicBox
+        let classicBox = makeCheckbox(
+            title: "Classic",
+            on: pixelated,
+            classic: classic,
+            action: #selector(pixelatedChanged(_:))
+        )
         syncControl = syncBox
-        bar.addSubview(classicBox)
+        pixelControl = classicBox
         bar.addSubview(syncBox)
-        bar.addSubview(popup)
+        bar.addSubview(classicBox)
 
-        NSLayoutConstraint.activate([
-            classicBox.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
-            classicBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+        if Self.presetsEnabled {
+            let browse = makePresetsButton(classic: classic)
+            presetsButton = browse
+            bar.addSubview(browse)
+            NSLayoutConstraint.activate([
+                syncBox.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+                syncBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
 
-            syncBox.leadingAnchor.constraint(equalTo: classicBox.trailingAnchor, constant: 10),
-            syncBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+                classicBox.leadingAnchor.constraint(equalTo: syncBox.trailingAnchor, constant: 10),
+                classicBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
 
-            popup.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -6),
-            popup.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            popup.leadingAnchor.constraint(greaterThanOrEqualTo: syncBox.trailingAnchor, constant: 8),
-            popup.widthAnchor.constraint(lessThanOrEqualToConstant: classic ? 128 : 140),
-            popup.widthAnchor.constraint(greaterThanOrEqualToConstant: classic ? 88 : 96),
-        ])
+                browse.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -6),
+                browse.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+                browse.leadingAnchor.constraint(greaterThanOrEqualTo: classicBox.trailingAnchor, constant: 8),
+            ])
+            updateChromeForEngine()
+        } else {
+            let popup = makeEffectControl(classic: classic)
+            effectControl = popup
+            bar.addSubview(popup)
+            NSLayoutConstraint.activate([
+                classicBox.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+                classicBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+                syncBox.leadingAnchor.constraint(equalTo: classicBox.trailingAnchor, constant: 10),
+                syncBox.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+
+                popup.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -6),
+                popup.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+                popup.leadingAnchor.constraint(greaterThanOrEqualTo: syncBox.trailingAnchor, constant: 8),
+                popup.widthAnchor.constraint(lessThanOrEqualToConstant: classic ? 128 : 140),
+                popup.widthAnchor.constraint(greaterThanOrEqualToConstant: classic ? 88 : 96),
+            ])
+        }
         updateSyncEnabled()
         bar.alphaValue = 1
         bar.isHidden = false
@@ -247,6 +317,21 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         return native
     }
 
+    private func makePresetsButton(classic: Bool) -> NSButton {
+        if classic {
+            let button = ClassicButton(title: "Presets…")
+            button.target = self
+            button.action = #selector(presetsClicked)
+            return button
+        }
+        let button = NSButton(title: "Presets…", target: self, action: #selector(presetsClicked))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.font = ClassicTypography.charcoal(ofSize: 14)
+        return button
+    }
+
     private func makeCheckbox(title: String, on: Bool, classic: Bool, action: Selector) -> NSButton {
         let geneva = ClassicTypography.genevaExact(ofSize: 18)
         if classic {
@@ -284,10 +369,104 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         showChrome()
     }
 
+    @objc private func presetsClicked() {
+        guard Self.presetsEnabled else { return }
+        showPresetBrowser()
+    }
+
+    private func scheduleShowChrome() {
+        chromeActivityWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.showChrome()
+        }
+        chromeActivityWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    }
+
+    private func showPresetBrowser() {
+        guard Self.presetsEnabled else { return }
+        let browser = milkBrowser ?? MilkDropBrowserController()
+        browser.mode = Self.presetsEditorEnabled ? .editor : .player
+        browser.currentIdentity = currentBrowserIdentity()
+        browser.onPick = { [weak self] item in
+            self?.applyBrowserItem(item)
+        }
+        milkBrowser = browser
+        browser.show(relativeTo: view.window)
+    }
+
+    private func currentBrowserIdentity() -> String? {
+        switch engineKind {
+        case .metal:
+            return VisualizerBrowserItem.metal(effect).identity
+        case .projectM:
+            guard Self.presetsEnabled else { return VisualizerBrowserItem.metal(effect).identity }
+            if let path = defaults.string(forKey: Self.presetPathKey), !path.isEmpty {
+                return "milk:\(path)"
+            }
+            return nil
+        }
+    }
+
+    private func applyBrowserItem(_ item: VisualizerBrowserItem) {
+        switch item {
+        case .metal(let next):
+            setEngine(.metal)
+            applyEffect(next)
+            showChrome()
+        case .milkDrop(let entry):
+            guard Self.presetsEnabled else { return }
+            defaults.set(entry.name, forKey: Self.presetKey)
+            defaults.set(entry.path, forKey: Self.presetPathKey)
+            let local = MilkDropPresetCatalog.localURL(for: entry.path)
+            projectMView?.preferredPresetName = entry.name
+            projectMView?.preferredPresetFilePath = local.path
+            if engineKind != .projectM {
+                setEngine(.projectM)
+            }
+            projectMView?.loadPresetFile(at: local.path, displayName: entry.name)
+            showChrome()
+        }
+    }
+
+    /// Same order as the Presets browser: keepers, then Metal at the bottom.
+    private func playlistItems() -> [VisualizerBrowserItem] {
+        if Self.presetsEnabled {
+            var items = MilkDropPresetCatalog.keeperEntries().map { VisualizerBrowserItem.milkDrop($0) }
+            items.append(contentsOf: VisualizerEffect.availableCases.map { .metal($0) })
+            return items
+        }
+        return VisualizerEffect.availableCases.map { .metal($0) }
+    }
+
+    private func cyclePlaylist(delta: Int) {
+        let items = playlistItems()
+        guard !items.isEmpty else { return }
+        let current = currentBrowserIdentity()
+        let index = current.flatMap { id in items.firstIndex(where: { $0.identity == id }) } ?? 0
+        let count = items.count
+        let nextIndex = ((index + delta) % count + count) % count
+        let item = items[nextIndex]
+        switch item {
+        case .metal:
+            applyBrowserItem(item)
+        case .milkDrop(let entry):
+            Task { @MainActor in
+                do {
+                    _ = try await MilkDropPresetCatalog.resolveFile(for: entry.path)
+                    applyBrowserItem(item)
+                } catch {
+                    // Leave the current preset up if download/cache fails.
+                }
+            }
+        }
+    }
+
     @objc private func syncChanged(_ sender: NSButton) {
         syncToMusic = sender.state == .on
         defaults.set(syncToMusic, forKey: Self.syncKey)
         renderer?.syncToMusic = syncToMusic
+        projectMView?.syncToMusic = syncToMusic
         showChrome()
     }
 
@@ -296,6 +475,63 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         defaults.set(pixelated ? "1" : "0", forKey: Self.pixelatedKey)
         renderer?.pixelated = pixelated
         showChrome()
+    }
+
+    private func setEngine(_ kind: VisualizerEngineKind) {
+        let resolved = Self.presetsEnabled ? kind : .metal
+        guard engineKind != resolved else { return }
+        engineKind = resolved
+        defaults.set(resolved.rawValue, forKey: Self.engineKey)
+        applyEngineVisibility()
+        updateChromeForEngine()
+    }
+
+    private func applyEngineVisibility() {
+        switch engineKind {
+        case .metal:
+            projectMView?.pause()
+            metalView?.isHidden = false
+            metalView?.isPaused = false
+        case .projectM:
+            guard Self.presetsEnabled else {
+                engineKind = .metal
+                projectMView?.pause()
+                metalView?.isHidden = false
+                metalView?.isPaused = false
+                return
+            }
+            metalView?.isPaused = true
+            metalView?.isHidden = true
+            projectMView?.syncToMusic = syncToMusic
+            projectMView?.resume()
+        }
+    }
+
+    private func updateChromeForEngine() {
+        guard Self.presetsEnabled else {
+            pixelControl?.isHidden = false
+            pixelControl?.isEnabled = true
+            return
+        }
+        let milk = engineKind == .projectM
+        pixelControl?.isHidden = milk
+        pixelControl?.isEnabled = !milk
+    }
+
+    /// Strip `.milk` and path junk for defaults matching.
+    private static func displayPresetName(_ raw: String) -> String {
+        var name = (raw as NSString).lastPathComponent
+        if name.lowercased().hasSuffix(".milk") {
+            name = String(name.dropLast(5))
+        }
+        return name
+    }
+
+    private func persistPresetName() {
+        let name = Self.displayPresetName(projectMView?.currentPresetName ?? "")
+        guard !name.isEmpty, name != "MilkDrop", name != "—" else { return }
+        defaults.set(name, forKey: Self.presetKey)
+        projectMView?.preferredPresetName = name
     }
 
     private func applyEffect(_ next: VisualizerEffect) {
@@ -308,23 +544,21 @@ public final class BananaScopeController: NSViewController, PluginContentControl
     }
 
     private func cyclePalette() {
+        guard engineKind == .metal else { return }
         paletteIndex = (paletteIndex + 1) % 4
         defaults.set(String(paletteIndex), forKey: "palette.\(effect.rawValue)")
         renderer?.paletteIndex = paletteIndex
         showChrome()
     }
 
-    // MARK: - Chrome auto-hide
+    // MARK: - Chrome
 
     private func showChrome() {
         chromeVisible = true
         chrome?.isHidden = false
         chrome?.alphaValue = 1
         updateSyncEnabled()
-    }
-
-    private func hideChrome() {
-        // Config bar stays put — it's window chrome, not a HUD.
+        updateChromeForEngine()
     }
 
     private func updateSyncEnabled() {
@@ -358,6 +592,17 @@ public final class BananaScopeController: NSViewController, PluginContentControl
             if event.keyCode == 53, self.isFullscreen {
                 self.exitFullscreen()
                 return nil
+            }
+            // ← / → cycle previous / next preset (keepers, then Metal).
+            if flags.isEmpty {
+                if event.keyCode == 123 {
+                    self.cyclePlaylist(delta: -1)
+                    return nil
+                }
+                if event.keyCode == 124 {
+                    self.cyclePlaylist(delta: 1)
+                    return nil
+                }
             }
             return event
         }
@@ -396,7 +641,7 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         fullscreenWindow = window
         isFullscreen = true
         moveStage(to: window.contentView)
-        window.makeFirstResponder(metalView)
+        window.makeFirstResponder(activeVisualizer)
         showChrome()
     }
 
@@ -407,8 +652,12 @@ public final class BananaScopeController: NSViewController, PluginContentControl
         fullscreenWindow = nil
         isFullscreen = false
         view.window?.makeKeyAndOrderFront(nil)
-        view.window?.makeFirstResponder(metalView)
+        view.window?.makeFirstResponder(activeVisualizer)
         showChrome()
+    }
+
+    private var activeVisualizer: NSView? {
+        engineKind == .projectM ? projectMView : metalView
     }
 
     private func moveStage(to parent: NSView?) {

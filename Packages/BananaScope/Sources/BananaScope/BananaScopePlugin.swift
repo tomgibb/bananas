@@ -15,7 +15,7 @@ public final class BananaScopePlugin: AppPlugin {
         id: pluginID,
         name: "BananaScope",
         version: "1.0",
-        summary: "A freaky 1990s fractal / demo visualizer, optionally synced to BananaPlayer."
+        summary: "Metal demoscene effects plus MilkDrop (projectM), optionally synced to BananaPlayer."
     )
 
     private weak var host: (any PluginHost)?

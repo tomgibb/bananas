@@ -323,13 +323,13 @@ enum BaseBuilder {
         if resolved == .sentinel {
             return makeConcreteSentinel()
         }
-        let node: SCNNode
-        if let imported = EnemyModelLoader.loadBase() {
-            node = finishImportedMothership(imported, theme: resolved)
-        } else {
-            node = makeMothership(theme: resolved)
-            attachSniperOrbs(to: node, theme: resolved)
+        // Pad enemies use Citadel of Forbidden — Funky Parliament `base` is scrap-yard only.
+        // ~1/2 Banana Palace (palace rootScale 2.05).
+        if let imported = EnemyModelLoader.loadCitadelOfForbidden() {
+            return finishImportedMothership(imported, theme: resolved, rootScale: 2.05 * 0.5)
         }
+        let node = makeMothership(theme: resolved)
+        attachSniperOrbs(to: node, theme: resolved)
         return node
     }
 
@@ -337,9 +337,6 @@ enum BaseBuilder {
     static func makeBananaPalace() -> SCNNode {
         if let imported = EnemyModelLoader.loadBananaPalace() {
             return finishImportedMothership(imported, theme: .banana, rootScale: 2.05)
-        }
-        if let imported = EnemyModelLoader.loadBase() {
-            return finishImportedMothership(imported, theme: .banana, rootScale: 1.85)
         }
         let node = makeMothership(theme: .banana)
         node.scale = SCNVector3(1.6, 1.6, 1.6)
@@ -842,11 +839,46 @@ enum MissionConfig {
     static let worldSize: Float = 2400
     /// Camera far plane — covers a corner-to-corner look across `worldSize`.
     static let viewDistance: Float = 3800
-    /// East-side dusk wash: 0 = cool lunar (blue-gray), 1 = hot pink-orange.
-    /// Terrain albedo is gray; this tints lights / fog / sky. Default is cooler than the old pink dusk.
-    static var atmosphereWarmth: Float = 0.35
-    /// Extra sky emission at full dusk (keep modest or the dome goes peach).
-    static var atmosphereSkyGlow: Float = 0.28
+    /// East-side dusk wash: 0 = steely lunar (blue-gray), 1 = warm peach (avoid — reads pink in fog).
+    /// Terrain albedo is gray; this tints lights / fog / sky. Keep low for a cold moonlit cast.
+    static var atmosphereWarmth: Float = 0.08
+    /// Extra sky emission at full dusk (sky dome only — keep low for a blacker void).
+    static var atmosphereSkyGlow: Float = 0.08
+    /// Lunar albedo / boulder multiply (1 = full texture, lower = darker ground).
+    static var terrainDirtMult: Float = 0.7
+    /// World meters spanned by one U of the seamless lunar tile (larger = less obvious repeat).
+    static var terrainUVScale: Float = 140
+    /// Heightfield resolution (higher = sharper cliffs / crater rims).
+    static var terrainResolution: Int = 256
+    /// Fixed camera EV offset (adaptation off so a black sky doesn't wash tank albedo).
+    static var cameraExposureOffset: Float = 0
+    /// Soft peel self-glow on the Meshy banana tank (orbs / hull).
+    static var tankPeelEmission: Float = 0.22
+    /// Extra diffuse intensity on the banana peel (1 = texture as authored).
+    static var tankPeelDiffuseBoost: Float = 1.22
+    /// Self-glow on Meshy fruit hulls (orange / apple / grape / etc.).
+    static var fruitHullEmission: Float = 0.28
+    /// Diffuse intensity boost on fruit tank textures.
+    static var fruitHullDiffuseBoost: Float = 1.28
+    /// Distant sky moon — equirect `moonMap.jpg` on a bumpy sphere (camera-local).
+    static var moonSize: Float = 3.0
+    static var moonLocalX: Float = 8
+    static var moonLocalY: Float = 16
+    static var moonLocalZ: Float = -42
+    static var moonSpinRadPerSec: Float = 0.14
+    static var moonEmission: Float = 0.38
+    /// Height-map displacement relative to radius (bright ridges rise).
+    static var moonBumpAmplitude: Float = 0.11
+    static var moonSphereSegments: Int = 72
+    /// Sky parallax — world meters → camera-local drift (far stars smallest, moon largest).
+    static var skyParallaxFar: Float = 0.00012
+    static var skyParallaxNear: Float = 0.00038
+    /// Moon slides hardest vs the star domes (reads as a nearer sky body).
+    static var moonParallax: Float = 0.0028
+    /// Vertical component of moon drift (fraction of XZ parallax).
+    static var moonParallaxY: Float = 0.5
+    /// Extra camera-local tilt so the moon banks against star rotation.
+    static var moonParallaxTilt: Float = 2.4
     /// Banana tank cruise (was old WW sprint), and double-tap W for a faster boost.
     static let tankSpeed: Float = 36
     static let tankSprintSpeed: Float = 54
@@ -860,6 +892,8 @@ enum MissionConfig {
     /// Orange tanks / grape lobbers — a bit chunkier than the Meshy default hull.
     static var orangeScaleMult: Float = 1.18
     static var grapeScaleMult: Float = 1.18
+    /// Citrus sky cruisers — a bit smaller than the Meshy default hull.
+    static var lemonScaleMult: Float = 0.8
     static let boltDamage: Float = 6
     /// Neon-cannon disco balls — Power Tower main gun.
     static var discoBallDamage: Float = 18
@@ -913,6 +947,16 @@ enum MissionConfig {
     static let fireMax: Float = 130
     static let towerFireMax: Float = 175
     static let recyclerFireMax: Float = 155
+    /// Citadel of Forbidden pads — direct jam-ball defense.
+    static var recyclerJamFireMin: Float = 12
+    static var recyclerJamFireInterval: Float = 1.35
+    static var recyclerJamHeatPerShot: Float = 0.28
+    /// Arcing jam lob from pad bases.
+    static var recyclerJamLobInterval: Float = 3.4
+    static var recyclerJamLobMin: Float = 28
+    static var recyclerJamLobMax: Float = 170
+    static var recyclerJamLobDamage: Float = 28
+    static var recyclerJamLobBlast: Float = 5.2
     /// How far gun towers sit from the mothership (pad outskirts).
     static let towerRingRadius: Float = 42
     /// Disco-beacon towers sit a bit farther out on a second ring.
@@ -1036,10 +1080,14 @@ enum MissionConfig {
     static var groundFireRadius: Float = 5.5
     static var groundFireDPS: Float = 14
     /// Slam title when Brutalist City unlocks.
-    static let finalBattleTitleHold: Float = 3.6
+    static let finalBattleTitleLines: [String] = [
+        "GO TO BRUTALIST CITY.",
+        "SAVE THE PLANET.",
+    ]
+    static let finalBattleTitleHold: Float = 4.2
     static let finalBattleTitleFade: Float = 1.0
-    static let finalBattleTitleWordStagger: Float = 0.22
-    static let finalBattleTitleWordSlam: Float = 0.12
+    static let finalBattleTitleWordStagger: Float = 0.35
+    static let finalBattleTitleWordSlam: Float = 0.14
     /// CLOBBERIN' TIME lasts longer than other pills.
     static let clobberDuration: Float = 45
     /// Drive-through smash damage while CLOBBERIN' TIME is active — a bit above one banana shot (20).
@@ -1175,7 +1223,15 @@ enum MissionConfig {
     /// Distance to reboard the parked banana tank on foot.
     static let boardRange: Float = 8
     /// Walk speed for the spaceman (units/sec).
-    static let footSpeed: Float = 7.5
+    static let footSpeed: Float = 10.8
+    /// Double-tap W run speed on foot.
+    static let footSprintSpeed: Float = 19.5
+    /// Shift leap — low-G hop (units/sec upward).
+    static let footJumpImpulse: Float = 15.5
+    /// Gravity while the spaceman is airborne (moon-ish hang time).
+    static let footGravity: Float = 12.5
+    /// Extra horizontal carry when leaping with momentum or a held direction.
+    static let footLeapHorizontalBoost: Float = 1.42
     /// Stand at the cave door to enter (Zelda-style).
     static let caveEnterRadius: Float = 6.5
     /// Caves appear on radar when nearby — mid-range, not map-wide.
@@ -1227,4 +1283,48 @@ enum MissionConfig {
     static var playerRecyclerLostMessage = "RECYCLER LOST."
     /// Shown in title-screen halftone when all enemy bases are down. Edit freely.
     static var playerWinMessage = "YOU ARE WIN."
+
+    // MARK: - Scrap yard (B menu)
+
+    static let bagBrosScrapCost: Int = 200
+    static let bagBrosBuildSeconds: Float = 30
+    /// Mesh is fitted to banana-tank length; keep world scale 1.
+    static let bagBrosSpawnScale: Float = 1.0
+    static let bagBrosHoverAltitude: Float = 2.4
+    /// Max live Bag Bros from scrap builds.
+    static let bagBrosLiveCap: Int = 4
+    /// Scrap-yard preview screen-span fit — same for every craft.
+    static let bagBrosPreviewTarget: Float = 0.95
+
+    static let mothershipScrapCost: Int = 1000
+    /// Scrap-yard bake time (1 minute).
+    static let mothershipBuildSeconds: Float = 60
+    /// Mobile scrap mothership — `base` mesh fits to 16; scale so hull ≈ 2× banana tank (8.2).
+    static let mothershipSpawnScale: Float = (2 * 8.2) / 16
+    /// High orbit so funk bombs drop from above (× spawnScale ≈ 16u).
+    static let mothershipHoverAltitude: Float = 15.5
+    static let mothershipLiveCap: Int = 1
+    /// Match Bag Bros showroom size (in-world mothership stays 2× tank).
+    static let mothershipPreviewTarget: Float = 0.95
+    static var mothershipMuzzleForward: Float = 3.4
+    static var mothershipMuzzleHeight: Float = 1.1
+    /// Cadence between funk-bomb laser drops.
+    static var mothershipFireCool: Float = 1.35
+    /// Peel-equivalent blast scale for mothership funk bombs.
+    static var mothershipFunkBombBlastMult: Float = 1.0
+
+    static var metalCubeDamage: Float = 22
+    static var metalCubeSpeed: Float = 42
+    /// Giant chrome sphere radius / hit size.
+    static var metalCubeRadius: Float = 0.95
+    static var metalCubeHitRadius: Float = 1.35
+    /// Extra world push past the mesh nose so metal balls clear the hull.
+    static var bagBrosMuzzleForward: Float = 1.6
+    static var bagBrosMuzzleHeight: Float = 0.55
+    /// Under-reticle READY blink half-period (on or off).
+    static let scrapReadyBlinkHalf: Float = 0.12
+    /// Full on/off cycles for the READY prompt.
+    static let scrapReadyBlinkCount: Int = 5
+    /// Slow showroom spin (rad/sec) for scrap-yard pedestals.
+    static let scrapYardSpinRate: Float = 0.55
 }

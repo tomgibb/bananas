@@ -5,7 +5,7 @@ import ClassicUI
 import WebKit
 
 public final class BananaDarkController: NSViewController, PluginContentControlling {
-    public static let launcherSize = NSSize(width: 320, height: 140)
+    public static let launcherSize = NSSize(width: 360, height: 140)
 
     private static let sceneKey = "scene"
 
@@ -28,7 +28,7 @@ public final class BananaDarkController: NSViewController, PluginContentControll
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
         self.defaults = defaults
-        self.scene = BananaDarkScene.allCases.first ?? .flyingToasters
+        self.scene = BananaDarkScene.available.first ?? .flyingToasters
         defaults.set(self.scene.rawValue, forKey: Self.sceneKey)
         super.init(nibName: nil, bundle: nil)
     }
@@ -150,10 +150,10 @@ public final class BananaDarkController: NSViewController, PluginContentControll
         launcherRoot.addSubview(credits)
 
         NSLayoutConstraint.activate([
-            launch.centerXAnchor.constraint(equalTo: launcherRoot.centerXAnchor, constant: -44),
+            launch.trailingAnchor.constraint(equalTo: launcherRoot.centerXAnchor, constant: -5),
             launch.bottomAnchor.constraint(equalTo: launcherRoot.bottomAnchor, constant: -18),
 
-            credits.centerXAnchor.constraint(equalTo: launcherRoot.centerXAnchor, constant: 52),
+            credits.leadingAnchor.constraint(equalTo: launcherRoot.centerXAnchor, constant: 5),
             credits.centerYAnchor.constraint(equalTo: launch.centerYAnchor),
         ])
     }
@@ -229,9 +229,9 @@ public final class BananaDarkController: NSViewController, PluginContentControll
 
     // MARK: - Actions
 
-    /// Menu or Launch: start on the first saver full screen.
+    /// Menu or Launch: start on the first available module full screen.
     func launchFromMenu() {
-        scene = BananaDarkScene.allCases.first ?? .flyingToasters
+        scene = BananaDarkScene.available.first ?? .flyingToasters
         defaults.set(scene.rawValue, forKey: Self.sceneKey)
         if isFullscreen {
             loadScene()
@@ -275,8 +275,9 @@ public final class BananaDarkController: NSViewController, PluginContentControll
     }
 
     private func stepScene(by delta: Int) {
-        let scenes = BananaDarkScene.allCases
-        guard let index = scenes.firstIndex(of: scene), !scenes.isEmpty else { return }
+        let scenes = BananaDarkScene.available
+        guard !scenes.isEmpty else { return }
+        let index = scenes.firstIndex(of: scene) ?? 0
         let next = (index + delta + scenes.count) % scenes.count
         applyScene(scenes[next])
     }
@@ -291,7 +292,7 @@ public final class BananaDarkController: NSViewController, PluginContentControll
             guard ours else { return event }
 
             if self.isFullscreen {
-                // Left / Right arrows cycle savers.
+                // Left / Right arrows cycle available savers.
                 if event.keyCode == 123 {
                     self.stepScene(by: -1)
                     return nil
@@ -324,6 +325,12 @@ public final class BananaDarkController: NSViewController, PluginContentControll
         guard !isFullscreen else { return }
         let screen = view.window?.screen ?? NSScreen.main
         guard let screen else { return }
+
+        let active = BananaDarkScene.available
+        if !active.contains(scene), let first = active.first {
+            scene = first
+            defaults.set(scene.rawValue, forKey: Self.sceneKey)
+        }
 
         let web = ensureWebView()
         loadScene()

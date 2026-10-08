@@ -1,21 +1,28 @@
 import AppKit
 import ChatCore
+import Sparkle
 
 enum MainMenuBuilder {
-    static var currentItem: NSMenuItem?
-    static var classicItem: NSMenuItem?
     static var statusItem: NSMenuItem?
     static var offlineItem: NSMenuItem?
     static var usernamesItem: NSMenuItem?
     static var windowMenu: NSMenu?
     static var conversationSeparator: NSMenuItem?
 
-    static func build(target: AppDelegate) -> NSMenu {
+    static func build(target: AppDelegate, updaterController: SPUStandardUpdaterController) -> NSMenu {
         let main = NSMenu()
 
         let appItem = NSMenuItem()
         let app = NSMenu()
         app.addItem(withTitle: "About Bananas", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(NSMenuItem.separator())
+        let checkForUpdates = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        checkForUpdates.target = updaterController
+        app.addItem(checkForUpdates)
         app.addItem(NSMenuItem.separator())
         let signOut = NSMenuItem(title: "Sign Out…", action: #selector(AppDelegate.signOut(_:)), keyEquivalent: "")
         signOut.target = target
@@ -38,49 +45,6 @@ enum MainMenuBuilder {
             ("Select All", #selector(NSText.selectAll(_:)), "a"),
         ])
 
-        let viewItem = NSMenuItem()
-        let view = NSMenu(title: "View")
-        let appearance = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: "")
-        let appearanceMenu = NSMenu(title: "Appearance")
-        let current = NSMenuItem(title: "Current", action: #selector(AppDelegate.chooseCurrentAppearance(_:)), keyEquivalent: "")
-        current.target = target
-        current.state = .on
-        let classic = NSMenuItem(title: "Classic", action: #selector(AppDelegate.chooseClassicAppearance(_:)), keyEquivalent: "")
-        classic.target = target
-        appearanceMenu.addItem(current)
-        appearanceMenu.addItem(classic)
-        appearance.submenu = appearanceMenu
-        view.addItem(appearance)
-        view.addItem(NSMenuItem.separator())
-        let offline = NSMenuItem(
-            title: "Show Offline Friends",
-            action: #selector(AppDelegate.toggleOfflineFriends(_:)),
-            keyEquivalent: ""
-        )
-        offline.target = target
-        view.addItem(offline)
-        let usernames = NSMenuItem(
-            title: "Show Usernames",
-            action: #selector(AppDelegate.toggleUsernames(_:)),
-            keyEquivalent: ""
-        )
-        usernames.target = target
-        view.addItem(usernames)
-        let status = NSMenuItem(
-            title: "Show Status Messages",
-            action: #selector(AppDelegate.toggleStatusMessages(_:)),
-            keyEquivalent: ""
-        )
-        status.target = target
-        view.addItem(status)
-        viewItem.submenu = view
-        main.addItem(viewItem)
-        currentItem = current
-        classicItem = classic
-        statusItem = status
-        offlineItem = offline
-        usernamesItem = usernames
-
         let windowItem = NSMenuItem()
         let window = NSMenu(title: "Window")
         let friends = NSMenuItem(title: "BananaChat", action: #selector(AppDelegate.showBuddyList(_:)), keyEquivalent: "1")
@@ -102,11 +66,6 @@ enum MainMenuBuilder {
         return main
     }
 
-    static func syncAppearance(_ appearance: Appearance) {
-        currentItem?.state = appearance == .current ? .on : .off
-        classicItem?.state = appearance == .classic ? .on : .off
-    }
-
     static func syncStatusMessages(_ on: Bool) {
         statusItem?.state = on ? .on : .off
     }
@@ -119,7 +78,13 @@ enum MainMenuBuilder {
         usernamesItem?.state = on ? .on : .off
     }
 
-    /// BananaApps → BananaChat submenu: open the chat window, then the Friends actions.
+    static func syncListOptions(offline: Bool, usernames: Bool, status: Bool) {
+        syncOfflineFriends(offline)
+        syncUsernames(usernames)
+        syncStatusMessages(status)
+    }
+
+    /// BananaApps → BananaChat submenu: open the chat window, self/Friends actions, list options.
     static func makeBananaChatMenuItem(target: AppDelegate) -> NSMenuItem {
         let chat = NSMenuItem(title: "BananaChat", action: nil, keyEquivalent: "")
         let menu = NSMenu(title: "BananaChat")
@@ -133,9 +98,55 @@ enum MainMenuBuilder {
         open.target = target
         menu.addItem(open)
 
+        menu.addItem(NSMenuItem.separator())
+
+        let selfEntries: [(String, Selector)] = [
+            ("Set My Picture…", #selector(AppDelegate.setMyPicture(_:))),
+            ("Set My Status…", #selector(AppDelegate.setMyStatus(_:))),
+            ("Set Away Message…", #selector(AppDelegate.setAwayMessage(_:))),
+            ("View My Page…", #selector(AppDelegate.viewMyPage(_:))),
+        ]
+        for entry in selfEntries {
+            let item = NSMenuItem(title: entry.0, action: entry.1, keyEquivalent: "")
+            item.target = target
+            menu.addItem(item)
+        }
+
+        menu.addItem(NSMenuItem.separator())
+
         let friends = NSMenuItem(title: "Friends", action: nil, keyEquivalent: "")
         friends.submenu = makeFriendsMenu(target: target)
         menu.addItem(friends)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let offline = NSMenuItem(
+            title: "Show Offline Friends",
+            action: #selector(AppDelegate.toggleOfflineFriends(_:)),
+            keyEquivalent: ""
+        )
+        offline.target = target
+        menu.addItem(offline)
+
+        let usernames = NSMenuItem(
+            title: "Show Usernames",
+            action: #selector(AppDelegate.toggleUsernames(_:)),
+            keyEquivalent: ""
+        )
+        usernames.target = target
+        menu.addItem(usernames)
+
+        let status = NSMenuItem(
+            title: "Show Status Messages",
+            action: #selector(AppDelegate.toggleStatusMessages(_:)),
+            keyEquivalent: ""
+        )
+        status.target = target
+        menu.addItem(status)
+
+        offlineItem = offline
+        usernamesItem = usernames
+        statusItem = status
 
         chat.submenu = menu
         return chat
@@ -149,10 +160,6 @@ enum MainMenuBuilder {
             ("Remove Friend…", #selector(AppDelegate.removeFriend(_:)), ""),
             ("Block…", #selector(AppDelegate.blockFriend(_:)), ""),
             (nil, nil, nil),
-            ("Set My Picture…", #selector(AppDelegate.setMyPicture(_:)), ""),
-            ("Set My Status…", #selector(AppDelegate.setMyStatus(_:)), ""),
-            ("Set Away Message…", #selector(AppDelegate.setAwayMessage(_:)), ""),
-            ("View My Page…", #selector(AppDelegate.viewMyPage(_:)), ""),
             ("View Profile…", #selector(AppDelegate.viewFriendProfile(_:)), ""),
             ("View Conversation History…", #selector(AppDelegate.showHistory(_:)), ""),
         ]

@@ -273,7 +273,7 @@ enum WorldPickupLoader {
                 targetLen: 7.8,
                 metal: 0.12,
                 rough: 0.48,
-                emit: 0.22,
+                emit: 0.48,
                 lightenPink: false
             )
             croissantTemplate = root
@@ -297,7 +297,7 @@ enum WorldPickupLoader {
         mat.lightingModel = .physicallyBased
         mat.diffuse.contents = gold
         mat.emission.contents = crust
-        mat.emission.intensity = 0.25
+        mat.emission.intensity = 0.52
         mat.metalness.contents = NSNumber(value: 0.1)
         mat.roughness.contents = NSNumber(value: 0.5)
         let torus = SCNTorus(ringRadius: 2.0, pipeRadius: 0.7)
@@ -334,7 +334,7 @@ enum WorldPickupLoader {
                 targetLen: 6.8,
                 metal: 0.18,
                 rough: 0.4,
-                emit: 0.18,
+                emit: 0.44,
                 lightenPink: false
             )
             coffeeTemplate = root
@@ -358,6 +358,8 @@ enum WorldPickupLoader {
         let bm = SCNMaterial()
         bm.lightingModel = .physicallyBased
         bm.diffuse.contents = chrome
+        bm.emission.contents = chrome
+        bm.emission.intensity = 0.30
         bm.metalness.contents = NSNumber(value: 0.55)
         bm.roughness.contents = NSNumber(value: 0.28)
         body.materials = [bm]
@@ -369,7 +371,7 @@ enum WorldPickupLoader {
         pm.lightingModel = .physicallyBased
         pm.diffuse.contents = brew
         pm.emission.contents = brew
-        pm.emission.intensity = 0.35
+        pm.emission.intensity = 0.6
         pot.materials = [pm]
         let potNode = SCNNode(geometry: pot)
         potNode.scale = SCNVector3(1, 0.85, 1)
@@ -403,7 +405,7 @@ enum WorldPickupLoader {
                 targetLen: pickupLen,
                 metal: 0.06,
                 rough: 0.55,
-                emit: 0.16,
+                emit: 0.42,
                 lightenPink: false
             )
             orientHotDogNoseForward(root)
@@ -481,7 +483,7 @@ enum WorldPickupLoader {
                 }
                 if mat.emission.contents == nil, let diff = mat.diffuse.contents {
                     mat.emission.contents = diff
-                    mat.emission.intensity = 0.14
+                    mat.emission.intensity = 0.38
                 }
             }
         }
@@ -592,7 +594,7 @@ enum WorldPickupLoader {
         let bun = NSColor(calibratedRed: 0.82, green: 0.55, blue: 0.22, alpha: 1)
         let dog = NSColor(calibratedRed: 0.72, green: 0.28, blue: 0.18, alpha: 1)
         let mustard = NSColor(calibratedRed: 0.92, green: 0.78, blue: 0.12, alpha: 1)
-        func mat(_ c: NSColor, emit: Float = 0.15) -> SCNMaterial {
+        func mat(_ c: NSColor, emit: Float = 0.36) -> SCNMaterial {
             let m = SCNMaterial()
             m.lightingModel = .physicallyBased
             m.diffuse.contents = c
@@ -609,13 +611,13 @@ enum WorldPickupLoader {
         bunNode.position = SCNVector3(0, 1.0, 0)
         visual.addChildNode(bunNode)
         let dogGeo = SCNCapsule(capRadius: 0.55, height: 3.6)
-        dogGeo.materials = [mat(dog, emit: 0.2)]
+        dogGeo.materials = [mat(dog, emit: 0.42)]
         let dogNode = SCNNode(geometry: dogGeo)
         dogNode.eulerAngles.z = .pi / 2
         dogNode.position = SCNVector3(0, 1.25, 0)
         visual.addChildNode(dogNode)
         let squirt = SCNCapsule(capRadius: 0.12, height: 3.2)
-        squirt.materials = [mat(mustard, emit: 0.45)]
+        squirt.materials = [mat(mustard, emit: 0.68)]
         let squirtNode = SCNNode(geometry: squirt)
         squirtNode.eulerAngles.z = .pi / 2
         squirtNode.position = SCNVector3(0, 1.55, 0)
