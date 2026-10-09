@@ -110,13 +110,15 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         removePowerObservers()
         let center = NotificationCenter.default
         if let window = view.window {
-            powerObservers.append(center.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.syncPlayback()
-            })
+            for name in [
+                NSWindow.didChangeOcclusionStateNotification,
+                NSWindow.didBecomeKeyNotification,
+                NSWindow.didResignKeyNotification,
+            ] {
+                powerObservers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.syncPlayback()
+                })
+            }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             powerObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -134,7 +136,10 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
 
     private func syncPlayback() {
         let onScreen = view.window?.occlusionState.contains(.visible) == true
-        if onScreen && NSApp.isActive {
+        let focused = view.window?.isKeyWindow == true
+        let run = onScreen && NSApp.isActive && (focused || !MissionConfig.powerSaverPauseWhenUnfocused)
+        if run {
+            scnView?.preferredFramesPerSecond = max(1, MissionConfig.powerSaverFPS)
             scnView?.isPlaying = true
             if hudTimer == nil { startHUDTimer() }
         } else {
@@ -154,7 +159,8 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
 
     private func startHUDTimer() {
         hudTimer?.invalidate()
-        hudTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        let hz = max(1.0, MissionConfig.powerSaverHUDHz)
+        hudTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / hz, repeats: true) { [weak self] _ in
             self?.refreshHUD()
         }
     }
@@ -257,7 +263,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.loadingLine = session.loadingLine
         hud.loadingFrac = session.loadingFrac
         hud.loadingDoneSteps = session.loadingDoneSteps
-        hud.titleBlinkPhase += 1.0 / 30.0
+        hud.titleBlinkPhase += 1.0 / max(1.0, MissionConfig.powerSaverHUDHz)
         switch session.missionState {
         case .title:
             hud.showTitle = true

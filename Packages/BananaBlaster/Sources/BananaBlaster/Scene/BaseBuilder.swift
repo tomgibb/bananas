@@ -1046,6 +1046,16 @@ enum MissionConfig {
     /// Debug: spawn SKY SENTINEL near home at mission start (skip unlock).
     /// `false` = final boss after all other pads fall.
     static var sentinel_testing = false
+    /// Focused play, in frames per second. 60 is the previous cap.
+    /// SceneKit is already Metal; this just draws half as often.
+    static var powerSaverFPS: Int = 60
+    /// Stop the display link when this window is visible but not key.
+    /// Split stays frontmost while another window is in use, which used to keep rendering.
+    static var powerSaverPauseWhenUnfocused = true
+    /// Cockpit overlay redraws per second. Independent of the 3D frame rate.
+    static var powerSaverHUDHz: Double = 12
+    /// Extra HDR target. Bloom is already off, so this is mostly fill bandwidth.
+    static var powerSaverHDR = false
     /// Wide gun-tower ring around the Sky Sentinel mothership.
     static var sentinelTowerRingRadius: Float = 110
     /// Player must be this close before sentinel turrets leave their perimeter slot.

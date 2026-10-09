@@ -599,9 +599,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         view.isPlaying = false
         view.loops = true
         // Uncapped SceneKit follows the panel refresh (120 Hz on ProMotion) and
-        // 4× MSAA multiplies that fill cost. 60 fps with no MSAA stays playable
-        // without pinning the GPU for as long as the window exists.
-        view.preferredFramesPerSecond = 60
+        // 4× MSAA multiplies that fill cost. `powerSaverFPS` is the test cap.
+        view.preferredFramesPerSecond = max(1, MissionConfig.powerSaverFPS)
         view.antialiasingMode = .none
     }
 
@@ -986,7 +985,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             cameraNode.camera?.zNear = 0.2
             cameraNode.camera?.zFar = CGFloat(MissionConfig.viewDistance)
             cameraNode.camera?.fieldOfView = 52
-            cameraNode.camera?.wantsHDR = true
+            cameraNode.camera?.wantsHDR = MissionConfig.powerSaverHDR
             cameraNode.camera?.bloomIntensity = 0
             // Blacker sky/dirt would otherwise auto-expose tanks/orbs brighter — lock EV.
             cameraNode.camera?.wantsExposureAdaptation = false
