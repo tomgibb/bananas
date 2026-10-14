@@ -8,6 +8,7 @@ import BananaWars
 import BananaSky
 import BananaTime
 import BananaBlaster
+import BananaVista
 import FolderMusicPlayer
 import ProfilePages
 
@@ -22,6 +23,7 @@ enum BuiltInPlugins {
             BananaScopePlugin(),
             BananaDarkPlugin(),
             BananaBlasterPlugin(),
+            BananaVistaPlugin(),
             BananaWarsPlugin(),
             BananaJamPlugin(),
             BananaBoatPlugin(),

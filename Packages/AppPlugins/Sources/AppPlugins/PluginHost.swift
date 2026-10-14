@@ -50,6 +50,17 @@ public protocol PluginHost: AnyObject {
 
     func isWindowVisible(pluginID: String, autosaveName: String) -> Bool
 
+    /// Resize an open plugin window's body. No-op if that window is not visible.
+    /// `size` is the content area; Classic title chrome is added by the host.
+    /// When `locksHeight` is true, the grow box can change width only.
+    func setWindowBodySize(
+        pluginID: String,
+        autosaveName: String,
+        size: NSSize,
+        minimumSize: NSSize,
+        locksHeight: Bool
+    )
+
     /// Bring an already-open plugin window forward. No-op if it is not visible.
     func orderFrontWindow(pluginID: String, autosaveName: String)
 

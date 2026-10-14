@@ -11,11 +11,25 @@ final class HUDView: NSView {
     var gunHeat: Float = 0
     var gunOverheated = false
     var paused = false
+    /// Full-screen command reference (H).
+    var showHelp = false
+    /// Wing order menu (V).
+    var wingMenuOpen = false
+    /// Highlighted row while the wing menu is open.
+    var wingMenuCursor: GameSession.WingOrder = .units
+    /// Current peon wing order.
+    var wingOrder: GameSession.WingOrder = .units
     var showClickHint = true
     var cockpit = false
     var score: Int = 0
+    /// Living allied tanks, hovers, bomb, mothership, and the rest.
+    var allyUnitCount: Int = 0
     var heading: Float = 0
     var blips: [GameSession.RadarBlip] = []
+    var baseRadarMarks: [GameSession.BaseRadarMark] = []
+    /// Banana Palace — yellow home dot on the radar.
+    var homeRadarMark: (x: Float, z: Float)?
+    var sitRep: GameSession.SitRep?
     var grenadeCharge: Float = 0
     var grenadeAmmo: Int = 40
     var zombieCharges: Int = 3
@@ -23,7 +37,7 @@ final class HUDView: NSView {
     var enemyBaseFrac: Float = 1
     var recyclersAlive: Int = 6
     var recyclersTotal: Int = 7
-    var recyclerPips: [Bool] = Array(repeating: true, count: 7)
+    var recyclerPips: [Bool] = Array(repeating: true, count: 9)
     var recyclerPipColors: [NSColor] = []
     var livesRemaining: Int = 3
     var livesMax: Int = 3
@@ -48,6 +62,8 @@ final class HUDView: NSView {
     var airstrikeCool: Float = 0
     var airstrikeCallsign: String?
     var airstrikeTokens: Int = 0
+    /// Red under-reticle abort when a Brutalist force field blocks a nuke paint.
+    var forceFieldAbortLine: String?
     var sniperZoomed = false
     var sniperAmmo: Int = 20
     var sniperAmmoMax: Int = 20
@@ -55,7 +71,7 @@ final class HUDView: NSView {
     var sniperReticleHot = false
     var sniperScopeReadout = ""
     var interactionPrompt: String?
-    /// tank / onFoot / cave — drives cockpit help lines.
+    /// tank / onFoot / cave — cave shop / on-foot chrome.
     var controlModeName: String = "tank"
     /// Flat Zelda cave shop (nil when not in a cave).
     var cavePrizeKind: CaveLootKind?
@@ -64,8 +80,8 @@ final class HUDView: NSView {
     var buildMenuOpen = false
     /// Selected craft index into the dual showroom (0 = Bag Bros, 1 = Mothership).
     var buildMenuSelectedIndex: Int = 0
-    /// Columns: (name, cost, bake seconds).
-    var buildMenuColumns: [(name: String, cost: Int, seconds: Int)] = []
+    /// Columns: (name, cost, bake seconds, lock line when the craft cannot be bought).
+    var buildMenuColumns: [(name: String, cost: Int, seconds: Int, lockLine: String?)] = []
     var buildMenuScrap: Int = 0
     var buildMenuFlash: String?
     /// Scrap factory progress under status bars (nil = hidden).
@@ -164,10 +180,15 @@ final class HUDView: NSView {
         drawHUDLabel(text, at: NSPoint(x: (bounds.width - size.width) * 0.5, y: y), attrs: attrs)
     }
 
-    private func drawStatusPrompt(_ text: String, belowReticleY: CGFloat, color: NSColor = HUDTheme.reticle) {
+    private func drawStatusPrompt(
+        _ text: String,
+        belowReticleY: CGFloat,
+        color: NSColor = HUDTheme.reticle,
+        extraDrop: CGFloat = 0
+    ) {
         let attrs = statusPromptAttrs(color: color)
         let size = (text as NSString).size(withAttributes: attrs)
-        let y = belowReticleY - HUDTheme.reticlePromptDrop
+        let y = belowReticleY - HUDTheme.reticlePromptDrop - extraDrop
         drawHUDLabel(text, at: NSPoint(x: (bounds.width - size.width) * 0.5, y: y), attrs: attrs)
     }
 
@@ -188,6 +209,10 @@ final class HUDView: NSView {
             drawLoadingScreen(w: w, h: h)
             return
         }
+        if showHelp {
+            drawHelpOverlay(w: w, h: h)
+            return
+        }
         if controlModeName == "cave" {
             drawCaveShop(w: w, h: h)
             return
@@ -201,15 +226,20 @@ final class HUDView: NSView {
             drawBananaInterior(w: w, h: h)
         }
         let reticleY = h * (cockpit ? 0.52 : 0.50)
+        let targetLocked = targetName != nil && targetHealthFrac != nil
+        // Wing line owns the slot under the diamond. Prompts drop further when a target bar is up.
+        let promptExtra: CGFloat = targetLocked ? 36 : 0
         drawReticle(cx: w * 0.5, cy: reticleY)
-        drawTargetReadout(cx: w * 0.5, cy: reticleY - 28)
+        drawWingOrderLine(belowReticleY: reticleY)
+        drawTargetReadout(cx: w * 0.5, cy: reticleY - 52)
         drawStatusBars(origin: NSPoint(x: 18, y: h - 22))
+        drawSitRep()
         drawRightStack(w: w, h: h)
         drawWeaponStack(w: w, h: h)
-        drawRadar(cx: 104, cy: 118)
+        drawRadar(cx: Self.radarCenterX, cy: Self.radarCenterY)
         drawAirstrikeReadout(cx: w * 0.5, y: h * 0.18)
-        // Action prompts sit just under the diamond reticle.
-        drawInteractionPrompt(w: w, h: h, belowReticleY: reticleY)
+        // Action prompts sit under the wing line (and the target bar when one is locked).
+        drawInteractionPrompt(w: w, h: h, belowReticleY: reticleY, extraDrop: promptExtra)
         drawPillStatus()
         if sniperZoomed {
             drawSniperScope(w: w, h: h)
@@ -224,11 +254,14 @@ final class HUDView: NSView {
         // Interaction prompts own the under-reticle slot (e.g. BOARD (E) beats EJECT flash).
         let hasInteraction = !(interactionPrompt?.isEmpty ?? true)
         let showingReady = scrapReadyVisible && !(scrapReadyLine?.isEmpty ?? true)
-        if showingReady, let scrapReadyLine {
-            drawStatusPrompt(scrapReadyLine, belowReticleY: reticleY, color: HUDTheme.labelWhite)
+        let abortRed = NSColor(calibratedRed: 1.0, green: 0.18, blue: 0.12, alpha: 1)
+        if let forceFieldAbortLine, !forceFieldAbortLine.isEmpty {
+            drawStatusPrompt(forceFieldAbortLine, belowReticleY: reticleY, color: abortRed, extraDrop: promptExtra)
+        } else if showingReady, let scrapReadyLine {
+            drawStatusPrompt(scrapReadyLine, belowReticleY: reticleY, color: HUDTheme.labelWhite, extraDrop: promptExtra)
         } else if let bannerOverlay, !hasInteraction,
            missionOverlay == nil, clobberTitleAge == nil, finalBattleTitleAge == nil {
-            drawStatusPrompt(bannerOverlay, belowReticleY: reticleY, color: HUDTheme.labelWhite)
+            drawStatusPrompt(bannerOverlay, belowReticleY: reticleY, color: HUDTheme.labelWhite, extraDrop: promptExtra)
         }
 
         if let airstrikeCallsign {
@@ -236,7 +269,12 @@ final class HUDView: NSView {
         }
 
         if showClickHint {
-            drawStatusPrompt("CLICK TO ARM SIGHT", belowReticleY: reticleY)
+            drawStatusPrompt("CLICK TO ARM SIGHT", belowReticleY: reticleY, extraDrop: promptExtra)
+        }
+
+        // Non-blocking wing order panel — lower right over the live cockpit.
+        if wingMenuOpen {
+            drawWingCommandMenu(w: w)
         }
 
         // Pickup / unlock titles sit above chrome / comics so they can't hide under the HUD.
@@ -259,6 +297,7 @@ final class HUDView: NSView {
             }
         } else if paused {
             drawHalftoneCaption("PAUSED", w: w, h: h, washAlpha: 0.55)
+            drawCenteredPrompt("H  HELP", y: h * 0.28, color: peelTextDim)
         }
     }
 
@@ -450,7 +489,7 @@ final class HUDView: NSView {
             drawCenteredPrompt("PRESS SPACE TO START", y: h * 0.18, color: peelText)
         }
 
-        let tip = "HOLD X  AIRSTRIKE   ·   F  PEEL   ·   Z  ZOMBIE   ·   SHIFT  JETS"
+        let tip = "HOLD X  AIRSTRIKE   ·   F  PEEL   ·   X  FLIP ENEMY   ·   SHIFT  JETS"
         let ta = textAttrs(size: HUDTheme.labelSize, color: peelTextDim)
         let ts = (tip as NSString).size(withAttributes: ta)
         drawHUDLabel(tip, at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.11), attrs: ta)
@@ -929,6 +968,113 @@ final class HUDView: NSView {
         textAttrs(size: size, color: HUDTheme.labelWhite)
     }
 
+    /// Radar disc layout — shared with sit-rep so the panel stays just above the map.
+    private static let radarCenterX: CGFloat = 118
+    private static let radarCenterY: CGFloat = 132
+    private static let radarRadius: CGFloat = 96
+
+    /// Sit-rep between status bars and radar — closer to the map.
+    private func drawSitRep() {
+        guard let sitRep else { return }
+        let radarTop = Self.radarCenterY + Self.radarRadius
+        let gapAboveRadar: CGFloat = 10
+
+        let towerCyan = NSColor(calibratedRed: 0.45, green: 0.88, blue: 0.95, alpha: 1)
+        let threatRed = foe
+        let freeGreen = friend
+        let stateColor = sitRep.protected ? threatRed : freeGreen
+
+        let titleAttrs = textAttrs(size: 11, color: HUDTheme.labelWhite)
+        let towerAttrs = textAttrs(size: 10, color: towerCyan)
+        let stateAttrs = textAttrs(size: 10, color: stateColor)
+        let padX: CGFloat = 10
+        let padY: CGFloat = 8
+        let rowH: CGFloat = 14
+        let labelColW: CGFloat = 62
+        let barW: CGFloat = 90
+        let barH: CGFloat = 6
+        let titleH: CGFloat = 16
+        let enemiesH: CGFloat = 14
+        let ptCount = sitRep.powerTowers.count
+        let baseRowH: CGFloat = rowH
+        let panelH = padY * 2 + titleH + CGFloat(ptCount) * rowH + baseRowH + enemiesH + 4
+        let panelW: CGFloat = 178
+        let origin = NSPoint(x: 18, y: radarTop + gapAboveRadar)
+        let rect = NSRect(x: origin.x, y: origin.y, width: panelW, height: panelH)
+        let panel = angledPanel(rect, notch: 10)
+        fillHUDPanel(panel)
+        strokeHUDPanel(panel)
+
+        var y = origin.y + panelH - padY - titleH
+        let title = "\(sitRep.campaignIndex) / \(sitRep.shortName)"
+        drawHUDLabel(title, at: NSPoint(x: origin.x + padX, y: y + 2), attrs: titleAttrs)
+        y -= 2
+
+        let track = NSColor(calibratedWhite: HUDTheme.barTrackWhite, alpha: HUDTheme.barTrackAlpha)
+        func drawBarRow(label: String, frac: Float, labelAttrs: [NSAttributedString.Key: Any], fill: NSColor) {
+            y -= rowH
+            drawHUDLabel(label, at: NSPoint(x: origin.x + padX, y: y + 2), attrs: labelAttrs)
+            let barX = origin.x + padX + labelColW
+            let trackRect = NSRect(x: barX, y: y + 4, width: barW, height: barH)
+            track.setFill()
+            NSBezierPath(rect: trackRect).fill()
+            let f = CGFloat(max(0, min(1, frac)))
+            if f > 0.001 {
+                fill.setFill()
+                NSBezierPath(rect: NSRect(
+                    x: trackRect.minX,
+                    y: trackRect.minY,
+                    width: trackRect.width * f,
+                    height: trackRect.height
+                )).fill()
+            }
+        }
+
+        for pt in sitRep.powerTowers {
+            drawBarRow(label: pt.label, frac: pt.frac, labelAttrs: towerAttrs, fill: towerCyan)
+        }
+        drawBarRow(label: "BASE", frac: sitRep.baseFrac, labelAttrs: stateAttrs, fill: stateColor)
+
+        y -= enemiesH + 2
+        drawHUDLabel(
+            "ENEMIES  \(sitRep.enemies)",
+            at: NSPoint(x: origin.x + padX, y: y + 2),
+            attrs: stateAttrs
+        )
+    }
+
+    private func drawBaseNumberBadge(
+        at center: NSPoint,
+        color: NSColor,
+        index: Int,
+        size: CGFloat,
+        showDigit: Bool
+    ) {
+        let half = size * 0.5
+        let rect = NSRect(
+            x: center.x - half,
+            y: center.y - half,
+            width: size,
+            height: size
+        )
+        NSColor.black.setFill()
+        NSBezierPath(rect: rect).fill()
+        color.setStroke()
+        let border = NSBezierPath(rect: rect)
+        border.lineWidth = 1.2
+        border.stroke()
+        guard showDigit else { return }
+        let digit = "\(index)"
+        let fontSize: CGFloat = size >= 11 ? 9 : 8
+        let attrs = textAttrs(size: fontSize, color: .white, glow: false)
+        let textSize = (digit as NSString).size(withAttributes: attrs)
+        drawHUDLabel(
+            digit,
+            at: NSPoint(x: center.x - textSize.width * 0.5, y: center.y - textSize.height * 0.5 + 0.5),
+            attrs: attrs
+        )
+    }
+
     /// Top-left HULL / SPRING / CANNON — equal width; heights 3:2:2.
     private func drawStatusBars(origin: NSPoint) {
         let barW = HUDTheme.barWidth
@@ -978,7 +1124,7 @@ final class HUDView: NSView {
             NSBezierPath(rect: trackRect).fill()
             let fill = CGFloat(max(0, min(1, frac)))
             if fill > 0.001 {
-                HUDTheme.springBar.setFill()
+                NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.15, alpha: 1).setFill()
                 NSBezierPath(rect: NSRect(
                     x: trackRect.minX,
                     y: trackRect.minY,
@@ -996,36 +1142,233 @@ final class HUDView: NSView {
         }
     }
 
-    /// Paused scrap-yard showroom — dual model holes, selection dot under each craft.
+    /// Steady wing order — teal, tight under the reticle diamond.
+    private func drawWingOrderLine(belowReticleY: CGFloat) {
+        let text = "WING: \(wingOrder.hudTag)"
+        let attrs = textAttrs(size: 13, color: HUDTheme.reticle)
+        let size = (text as NSString).size(withAttributes: attrs)
+        // Diamond point is 15px below center; baseline sits just under it.
+        let y = belowReticleY - 30
+        drawHUDLabel(text, at: NSPoint(x: (bounds.width - size.width) * 0.5, y: y), attrs: attrs)
+    }
+
+    /// Live wing order card — snug to the text, tucked to the right edge.
+    private func drawWingCommandMenu(w: CGFloat) {
+        let edge: CGFloat = 8
+        let inset: CGFloat = 10
+        let lineH: CGFloat = 22
+        let headerH: CGFloat = 28
+        let footerH: CGFloat = 20
+        let markGap: CGFloat = 6
+        let rows = CGFloat(GameSession.WingOrder.allCases.count)
+        let boxH = headerH + rows * lineH + footerH
+        let boxY = edge + 8
+
+        let titleAttrs = textAttrs(size: 13, color: peelText)
+        let lineAttrs = textAttrs(size: 12, color: peelText)
+        let selectedAttrs = textAttrs(size: 12, color: HUDTheme.labelWhite)
+        let markAttrs = textAttrs(size: 9, color: HUDTheme.labelWhite)
+        let hintAttrs = textAttrs(size: 9, color: peelTextDim)
+
+        let title = "WING ORDERS"
+        let hint = "↑↓  ·  1–5 / RET  ·  V ESC"
+        let mark = "▶"
+        let titleW = (title as NSString).size(withAttributes: titleAttrs).width
+        let hintW = (hint as NSString).size(withAttributes: hintAttrs).width
+        let markW = (mark as NSString).size(withAttributes: markAttrs).width
+        let lineW = GameSession.WingOrder.allCases.reduce(CGFloat(0)) { widest, order in
+            max(widest, (order.menuLine as NSString).size(withAttributes: lineAttrs).width)
+        }
+        let contentW = max(titleW, hintW, lineW + markGap + markW)
+        let boxW = contentW + inset * 2
+        let boxX = w - edge - boxW
+        let textRight = boxX + boxW - inset
+
+        let panel = NSBezierPath(rect: NSRect(x: boxX, y: boxY, width: boxW, height: boxH))
+        NSColor.black.withAlphaComponent(0.72).setFill()
+        panel.fill()
+        strokeHUDPanel(panel, color: HUDTheme.peelStroke, width: 1.5)
+
+        drawHUDLabel(title, at: NSPoint(x: textRight - titleW, y: boxY + boxH - 20), attrs: titleAttrs)
+
+        var y = boxY + boxH - headerH - 2
+        for order in GameSession.WingOrder.allCases {
+            let selected = order == wingMenuCursor
+            let attrs = selected ? selectedAttrs : lineAttrs
+            let rowW = (order.menuLine as NSString).size(withAttributes: attrs).width
+            let textX = textRight - rowW
+            drawHUDLabel(order.menuLine, at: NSPoint(x: textX, y: y - 14), attrs: attrs)
+            if selected {
+                drawHUDLabel(
+                    mark,
+                    at: NSPoint(x: textX - markGap - markW, y: y - 12),
+                    attrs: markAttrs
+                )
+            }
+            y -= lineH
+        }
+
+        drawHUDLabel(hint, at: NSPoint(x: textRight - hintW, y: boxY + 6), attrs: hintAttrs)
+    }
+
+    /// Full-screen command reference — H to open/close (also Esc).
+    private func drawHelpOverlay(w: CGFloat, h: CGFloat) {
+        drawHalftoneWash(w: w, h: h, washAlpha: 0.78)
+
+        let titleAttrs = textAttrs(size: 22, color: peelText)
+        let title = "COMMANDS"
+        let titleSize = (title as NSString).size(withAttributes: titleAttrs)
+        drawHUDLabel(title, at: NSPoint(x: (w - titleSize.width) * 0.5, y: h - 48), attrs: titleAttrs)
+
+        let sections: [(title: String, rows: [(String, String)])] = [
+            ("DRIVE", [
+                ("W / S", "Throttle forward and reverse"),
+                ("WW", "Double-tap W to sprint"),
+                ("A / D", "Crab strafe (D left, A right)"),
+                ("MOUSE", "Turn the hull; Y pitches the turret"),
+                ("SHIFT", "Jets and boost — watch SPRING fuel"),
+            ]),
+            ("WEAPONS", [
+                ("SPACE / CLICK", "Fire banana guns at the reticle"),
+                ("HOLD F", "Charge a peel grenade; release to lob"),
+                ("X", "Flip Enemy — convert a nearby fruit tank (charges)"),
+                ("HOLD X", "Paint a Banana Nuke (needs tokens)"),
+            ]),
+            ("SYSTEMS", [
+                ("C", "Chase camera ↔ cockpit view"),
+                ("E", "Eject, board the tank, or enter a cave"),
+                ("B", "Scrap yard — spend scrap to build allies"),
+                ("V", "Wing orders (live) — ↑↓ or 1–5, Return to confirm"),
+                ("CLICK", "Arm mouse look the first time"),
+                ("ESC", "Pause and release the mouse"),
+                ("R", "Restart after a win or loss"),
+                ("H", "Open or close this help screen"),
+            ]),
+            ("ON FOOT", [
+                ("W / S", "Walk forward and back"),
+                ("WW", "Double-tap W to run"),
+                ("A / D", "Strafe"),
+                ("SHIFT", "Leap"),
+                ("MOUSE", "Look around"),
+                ("T", "Toggle sniper scope"),
+                ("FIRE", "Laser — hit disco orbs on motherships"),
+                ("E", "Board the tank or enter a cave"),
+            ]),
+            ("CAVE", [
+                ("E", "Take the prize"),
+                ("L", "Leave empty-handed"),
+            ]),
+            ("SCRAP YARD", [
+                ("B", "Open or close the scrap yard"),
+                ("ARROWS", "Select a craft (2×3 grid)"),
+                ("SPACE", "Confirm summon if you have scrap"),
+                ("ESC", "Close the scrap yard"),
+            ]),
+        ]
+
+        let marginX: CGFloat = 36
+        let colGap: CGFloat = 28
+        let colW = (w - marginX * 2 - colGap) * 0.5
+        let leftX = marginX
+        let rightX = marginX + colW + colGap
+        let topY = h - 78
+        let sectionGap: CGFloat = 14
+        let rowH: CGFloat = 15
+        let headH: CGFloat = 18
+
+        let headAttrs = textAttrs(size: 12, color: peelText)
+        let keyAttrs = textAttrs(size: 10, color: peelText)
+        let descAttrs = textAttrs(size: 10, color: peelTextDim, glow: false)
+
+        var leftY = topY
+        var rightY = topY
+        for (index, section) in sections.enumerated() {
+            let useLeft = index % 2 == 0
+            var y = useLeft ? leftY : rightY
+            let x = useLeft ? leftX : rightX
+
+            drawHUDLabel(section.title, at: NSPoint(x: x, y: y - headH + 4), attrs: headAttrs)
+            y -= headH
+            for (key, desc) in section.rows {
+                let keySize = (key as NSString).size(withAttributes: keyAttrs)
+                drawHUDLabel(key, at: NSPoint(x: x, y: y - rowH + 3), attrs: keyAttrs)
+                let descX = x + max(96, keySize.width + 10)
+                let descMaxW = colW - (descX - x)
+                let clipped = truncateToWidth(desc, attrs: descAttrs, maxWidth: descMaxW)
+                drawHUDLabel(clipped, at: NSPoint(x: descX, y: y - rowH + 3), attrs: descAttrs)
+                y -= rowH
+            }
+            y -= sectionGap
+            if useLeft {
+                leftY = y
+            } else {
+                rightY = y
+            }
+        }
+
+        drawCenteredPrompt("H  OR  ESC  TO CLOSE", y: 28, color: peelTextDim)
+    }
+
+    private func truncateToWidth(
+        _ text: String,
+        attrs: [NSAttributedString.Key: Any],
+        maxWidth: CGFloat
+    ) -> String {
+        guard maxWidth > 20 else { return text }
+        if (text as NSString).size(withAttributes: attrs).width <= maxWidth {
+            return text
+        }
+        var truncated = text
+        while truncated.count > 4 {
+            truncated.removeLast()
+            let candidate = truncated + "…"
+            if (candidate as NSString).size(withAttributes: attrs).width <= maxWidth {
+                return candidate
+            }
+        }
+        return text
+    }
+
+    /// Paused scrap-yard showroom — 2×3 corner holes, selection pip under each craft.
     private func drawBuildMenu(w: CGFloat, h: CGFloat) {
         let cols = buildMenuColumns
-        let colCount = max(1, cols.count)
-        let gap: CGFloat = 36
-        let cardW = min(280, (min(640, w * 0.74) - gap) / CGFloat(colCount))
-        let cardH: CGFloat = min(220, h * 0.30)
-        let totalW = cardW * CGFloat(colCount) + gap * CGFloat(colCount - 1)
-        let originX = (w - totalW) * 0.5
-        let cardY = h * 0.54 - cardH * 0.5
+        let holes = ScrapYardLayout.holes(viewW: Float(w), viewH: Float(h))
 
         let outer = NSBezierPath(rect: bounds)
-        for i in 0..<colCount {
-            let x = originX + CGFloat(i) * (cardW + gap)
-            let hole = NSBezierPath(rect: NSRect(x: x, y: cardY, width: cardW, height: cardH))
-            outer.append(hole.reversed)
+        for hole in holes {
+            let rect = NSRect(
+                x: CGFloat(hole.x),
+                y: CGFloat(hole.y),
+                width: CGFloat(hole.w),
+                height: CGFloat(hole.h)
+            )
+            outer.append(NSBezierPath(rect: rect).reversed)
         }
         NSColor.black.setFill()
         outer.fill()
 
-        drawCenteredPrompt("SCRAP YARD", y: h * 0.88, color: HUDTheme.labelWhite)
+        // Title sits in the open center between the two rows.
+        let titleY: CGFloat
+        if holes.count >= 4 {
+            let topBottom = CGFloat(holes[0].y)
+            let bottomTop = CGFloat(holes[3].y + holes[3].h)
+            titleY = (topBottom + bottomTop) * 0.5 + 10
+        } else {
+            titleY = h * 0.55
+        }
+        drawCenteredPrompt("SCRAP YARD", y: titleY, color: HUDTheme.labelWhite)
 
         for (i, col) in cols.enumerated() {
+            guard i < holes.count else { break }
+            let hole = holes[i]
             let selected = i == buildMenuSelectedIndex
-            let x = originX + CGFloat(i) * (cardW + gap)
-            let cx = x + cardW * 0.5
+            let cx = CGFloat(hole.centerX)
+            let cardY = CGFloat(hole.y)
 
-            // Selection pip under the model — filled when active, hollow when not.
+            // Pip sits just under the hole; name / cost stay lower so they don't collide.
             let dotR: CGFloat = selected ? 7 : 5.5
-            let dotY = cardY - 14
+            let holeBottom = CGFloat(hole.y)
+            let dotY = holeBottom + 10
             let dot = NSBezierPath(ovalIn: NSRect(
                 x: cx - dotR,
                 y: dotY - dotR,
@@ -1042,40 +1385,58 @@ final class HUDView: NSView {
             }
 
             let nameAttrs = textAttrs(
-                size: selected ? 18 : 15,
+                size: selected ? 16 : 13,
                 color: selected ? HUDTheme.labelWhite : peelTextDim
             )
-            let nameSize = (col.name as NSString).size(withAttributes: nameAttrs)
+            let name = truncateToWidth(col.name, attrs: nameAttrs, maxWidth: CGFloat(hole.w) - 8)
+            let nameSize = (name as NSString).size(withAttributes: nameAttrs)
             drawHUDLabel(
-                col.name,
-                at: NSPoint(x: cx - nameSize.width * 0.5, y: cardY - 38),
+                name,
+                at: NSPoint(x: cx - nameSize.width * 0.5, y: holeBottom - 20),
                 attrs: nameAttrs
             )
-            let meta = "\(col.cost) SCRAP  ·  \(col.seconds)s"
-            let metaAttrs = textAttrs(size: 13, color: selected ? HUDTheme.peelText : peelTextDim)
-            let metaSize = (meta as NSString).size(withAttributes: metaAttrs)
+            let meta: String
+            let metaColor: NSColor
+            let metaPoint: CGFloat
+            if let lockLine = col.lockLine {
+                meta = lockLine
+                metaColor = foe
+                metaPoint = 10
+            } else {
+                meta = "\(col.cost) SCRAP  ·  \(col.seconds)s"
+                metaColor = selected ? HUDTheme.peelText : peelTextDim
+                metaPoint = 12
+            }
+            let metaAttrs = textAttrs(size: metaPoint, color: metaColor)
+            let metaClipped = truncateToWidth(meta, attrs: metaAttrs, maxWidth: CGFloat(hole.w) - 8)
+            let metaSize = (metaClipped as NSString).size(withAttributes: metaAttrs)
             drawHUDLabel(
-                meta,
-                at: NSPoint(x: cx - metaSize.width * 0.5, y: cardY - 58),
+                metaClipped,
+                at: NSPoint(x: cx - metaSize.width * 0.5, y: holeBottom - 36),
                 attrs: metaAttrs
             )
         }
 
-        let scrapY = min(cardY - 86, h * 0.18)
+        let scrapY = titleY - 36
         drawCenteredPrompt("YOU HAVE  \(buildMenuScrap) SCRAP", y: scrapY, color: HUDTheme.labelWhite)
 
         if let flash = buildMenuFlash, !flash.isEmpty {
             drawCenteredPrompt(flash, y: scrapY - 28, color: foe)
         } else {
-            drawCenteredPrompt("SPACE BUY  ·  ← →  ·  B / ESC", y: scrapY - 28, color: peelTextDim)
+            drawCenteredPrompt("USE ARROWS TO SELECT. PRESS SPACE TO BUY. B TO CANCEL", y: scrapY - 28, color: peelTextDim)
         }
     }
 
-    /// Top-right — LIVES, ENEMY BASES, SCRAP (no box).
+    /// Top-right — LIVES, ENEMY BASES, SCRAP; UNITS sits 4 lines under SCRAP.
     private func drawRightStack(w: CGFloat, h: CGFloat) {
         let pad: CGFloat = 18
         let lineH: CGFloat = 18
         let white = textAttrs(size: HUDTheme.labelSize, color: HUDTheme.labelWhite)
+        // Healthy wing = seaglass; thin wing = dusty orange.
+        let seaglass = NSColor(calibratedRed: 0.45, green: 0.78, blue: 0.72, alpha: 1)
+        let dustyOrange = NSColor(calibratedRed: 0.82, green: 0.52, blue: 0.28, alpha: 1)
+        let unitsColor = allyUnitCount > 6 ? seaglass : dustyOrange
+        let unitsAttrs = textAttrs(size: HUDTheme.labelSize, color: unitsColor)
 
         var livesLine = "LIVES "
         for i in 0..<max(0, livesMax) {
@@ -1095,16 +1456,26 @@ final class HUDView: NSView {
             drawHUDLabel(text, at: NSPoint(x: w - pad - size.width, y: y), attrs: white)
             y -= lineH
         }
+
+        // Four line-heights below SCRAP (SCRAP already stepped one line).
+        y -= lineH * 3
+        let unitsLine = "UNITS  \(allyUnitCount)"
+        let unitsSize = (unitsLine as NSString).size(withAttributes: unitsAttrs)
+        drawHUDLabel(
+            unitsLine,
+            at: NSPoint(x: w - pad - unitsSize.width, y: y),
+            attrs: unitsAttrs
+        )
     }
 
-    /// Center-right — PEEL / ZOMBIE / BIG BANANA.
+    /// Center-right — PEEL / FLIP ENEMY / BIG BANANA.
     private func drawWeaponStack(w: CGFloat, h: CGFloat) {
         let pad: CGFloat = 18
         let lineH: CGFloat = 18
         let lines: [(String, [NSAttributedString.Key: Any])] = [
             ("PEEL (F)  \(grenadeAmmo)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.flesh)),
-            ("ZOMBIE (Z)  \(zombieCharges)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.zombieText)),
-            ("BIG BANANA (X)  \(airstrikeTokens)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.bigBananaText)),
+            ("FLIP ENEMY (X)  \(zombieCharges)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.zombieText)),
+            ("BIG BANANA (HOLD X)  \(airstrikeTokens)", textAttrs(size: HUDTheme.labelSize, color: HUDTheme.bigBananaText)),
         ]
 
         // Vertically centered on the right edge.
@@ -1131,10 +1502,15 @@ final class HUDView: NSView {
     private var radarRing: NSColor { HUDTheme.fleshStroke }
     private var radarRingDim: NSColor { HUDTheme.flesh.withAlphaComponent(0.55) }
 
-    private func drawInteractionPrompt(w: CGFloat, h: CGFloat, belowReticleY: CGFloat? = nil) {
+    private func drawInteractionPrompt(
+        w: CGFloat,
+        h: CGFloat,
+        belowReticleY: CGFloat? = nil,
+        extraDrop: CGFloat = 0
+    ) {
         guard let interactionPrompt, !interactionPrompt.isEmpty else { return }
         let reticleY = belowReticleY ?? (h * 0.50)
-        drawStatusPrompt(interactionPrompt, belowReticleY: reticleY)
+        drawStatusPrompt(interactionPrompt, belowReticleY: reticleY, extraDrop: extraDrop)
     }
 
     private func drawPillStatus() {
@@ -1170,7 +1546,7 @@ final class HUDView: NSView {
 
         let title = cavePrizeLooted ? "ALREADY TAKEN" : (cavePrizeKind.map {
             switch $0 {
-            case .zombiePack: "ZOMBIE PACK"
+            case .zombiePack: "FLIP ENEMY PACK"
             case .lemon: "CITRUS SKY CRUISER"
             case .nukeToken: "BIG SHOT"
             case .peelPack: "PEEL PACK"
@@ -1362,7 +1738,7 @@ final class HUDView: NSView {
     }
 
     private func drawRadar(cx: CGFloat, cy: CGFloat) {
-        let r: CGFloat = 78
+        let r = Self.radarRadius
         let oval = NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
         NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.04, alpha: HUDTheme.radarDiscAlpha).setFill()
         NSBezierPath(ovalIn: oval).fill()
@@ -1399,8 +1775,8 @@ final class HUDView: NSView {
             let right = x * ca - z * sa
             let fwd = x * sa + z * ca
             return (
-                cx - CGFloat(right / range) * (r - 10),
-                cy + CGFloat(fwd / range) * (r - 10)
+                cx - CGFloat(right / range) * (r - 12),
+                cy + CGFloat(fwd / range) * (r - 12)
             )
         }
 
@@ -1414,56 +1790,55 @@ final class HUDView: NSView {
             case .recycler:
                 if dist < r - 8 {
                     let diamond = NSBezierPath()
-                    diamond.move(to: NSPoint(x: px, y: py + 7))
-                    diamond.line(to: NSPoint(x: px + 6, y: py))
-                    diamond.line(to: NSPoint(x: px, y: py - 7))
-                    diamond.line(to: NSPoint(x: px - 6, y: py))
+                    diamond.move(to: NSPoint(x: px, y: py + 4.5))
+                    diamond.line(to: NSPoint(x: px + 3.5, y: py))
+                    diamond.line(to: NSPoint(x: px, y: py - 4.5))
+                    diamond.line(to: NSPoint(x: px - 3.5, y: py))
                     diamond.close()
                     diamond.fill()
                 }
             case .tower:
                 if dist < r - 8 {
-                    NSBezierPath(rect: NSRect(x: px - 1.5, y: py - 4, width: 3, height: 8)).fill()
+                    NSBezierPath(rect: NSRect(x: px - 1, y: py - 2.5, width: 2, height: 5)).fill()
                 }
             case .tank:
                 if dist < r - 8 {
-                    NSBezierPath(rect: NSRect(x: px - 2.5, y: py - 2.5, width: 5, height: 5)).fill()
+                    NSBezierPath(rect: NSRect(x: px - 1.5, y: py - 1.5, width: 3, height: 3)).fill()
                 }
             case .cave:
                 let purple = NSColor(calibratedRed: 0.72, green: 0.38, blue: 1.0, alpha: 1)
                 purple.setFill()
                 if dist < r - 8 {
-                    NSBezierPath(ovalIn: NSRect(x: px - 4, y: py - 4, width: 8, height: 8)).fill()
+                    NSBezierPath(ovalIn: NSRect(x: px - 2.5, y: py - 2.5, width: 5, height: 5)).fill()
                 }
             }
         }
 
-        // Rim nav tick toward enemy recycler when off-disc.
-        if let nav = navToBase {
-            let (px, py) = local(nav.x, nav.z)
-            let dx = px - cx
-            let dy = py - cy
-            let dist = hypot(dx, dy)
-            if dist > r - 12 {
-                let nx = dx / dist
-                let ny = dy / dist
-                let tx = cx + nx * (r - 10)
-                let ty = cy + ny * (r - 10)
-                foe.setFill()
-                let tick = NSBezierPath()
-                tick.move(to: NSPoint(x: tx + nx * 5, y: ty + ny * 5))
-                tick.line(to: NSPoint(x: tx - ny * 5, y: ty + nx * 5))
-                tick.line(to: NSPoint(x: tx + ny * 5, y: ty - nx * 5))
-                tick.close()
-                tick.fill()
-            }
+        // Home base — yellow dot (rim-clamped when far).
+        if let home = homeRadarMark {
+            let (px, py) = local(home.x, home.z)
+            let yellow = NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.15, alpha: 1)
+            yellow.setFill()
+            NSBezierPath(ovalIn: NSRect(x: px - 3.5, y: py - 3.5, width: 7, height: 7)).fill()
+        }
+
+        // Enemy bases — black squares, theme border, white campaign digit.
+        for mark in baseRadarMarks {
+            let (px, py) = local(mark.x, mark.z)
+            drawBaseNumberBadge(
+                at: NSPoint(x: px, y: py),
+                color: mark.color,
+                index: mark.campaignIndex,
+                size: 11,
+                showDigit: true
+            )
         }
 
         HUDTheme.flesh.setFill()
         let tri = NSBezierPath()
-        tri.move(to: NSPoint(x: cx, y: cy + 7))
-        tri.line(to: NSPoint(x: cx - 5, y: cy - 5))
-        tri.line(to: NSPoint(x: cx + 5, y: cy - 5))
+        tri.move(to: NSPoint(x: cx, y: cy + 5.5))
+        tri.line(to: NSPoint(x: cx - 4, y: cy - 4))
+        tri.line(to: NSPoint(x: cx + 4, y: cy - 4))
         tri.close()
         tri.fill()
     }

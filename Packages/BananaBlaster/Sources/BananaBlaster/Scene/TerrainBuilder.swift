@@ -240,7 +240,9 @@ enum TerrainBuilder {
                 )
                 boulder.addChildNode(lumpNode)
             }
-            node.addChildNode(boulder)
+            let flat = boulder.flattenedClone()
+            flat.name = "rock"
+            node.addChildNode(flat)
             solids.append(TerrainSolid(
                 x: rx,
                 z: rz,

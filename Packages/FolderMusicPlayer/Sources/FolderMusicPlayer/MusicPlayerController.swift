@@ -77,8 +77,9 @@ private enum TrackTitleMarqueeConfig {
     static let loopGap: CGFloat = 40
 }
 
-/// Compact player sized for the Friends window column. Classic mode uses ClassicUI kit controls.
+/// Compact folder player. Classic mode uses ClassicUI kit controls.
 public final class MusicPlayerController: NSViewController, PluginContentControlling, NSTableViewDataSource, NSTableViewDelegate {
+    private static let contentInset: CGFloat = 4
     private var appearance: Appearance
     private let defaults: PluginDefaults
     private let playback = MusicPlayback()
@@ -105,10 +106,12 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
     private var scrubber: NSControl!
     private var playlistScroll: NSScrollView?
     private var playlistTable: NSTableView?
+    private var contentStack: NSStackView?
+    private var transportRow: NSView?
     private var uiTimer: Timer?
     private var didPromptForFolder = false
 
-    /// Host should re-fit Friends when playlist / FX height changes.
+    /// Host should re-fit the player window when playlist / FX height changes.
     public var onLayoutInvalidated: (() -> Void)?
 
     /// Launch BananaScope (or bring it forward).
@@ -159,7 +162,7 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
     private func promptForFolderIfNeeded() {
         guard !didPromptForFolder, folderURL == nil else { return }
         didPromptForFolder = true
-        // Defer so the player panel finishes presenting before the modal.
+        // Defer so the player window finishes presenting before the modal.
         DispatchQueue.main.async { [weak self] in
             self?.chooseFolder()
         }
@@ -174,7 +177,6 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         view.subviews.forEach { $0.removeFromSuperview() }
 
         trackLabel = makeLabel(currentTrackTitle(), classic: classic, primary: true)
-        let pluginTitle = makePluginTitleLabel(classic: classic)
 
         equalizer = EqualizerView()
         equalizer.classic = classic
@@ -237,9 +239,9 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
             [playButton, next, stop, shuffleButton, playlistButton, fxButton, visualizer, folderButton],
             classic: classic
         )
+        transportRow = transport
 
         var rows: [NSView] = [
-            pluginTitle,
             trackLabel,
             equalizer,
             scrubber,
@@ -264,7 +266,7 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         }
 
         // Local stack — avoid ClassicLayout.stack's required vertical hugging, which
-        // fights edge pins and can lock Friends window height when playlist is open.
+        // fights edge pins and can lock the window height when the playlist is open.
         let stack = NSStackView(views: rows)
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -272,18 +274,19 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.setContentHuggingPriority(.required, for: .vertical)
         stack.setContentCompressionResistancePriority(.required, for: .vertical)
+        contentStack = stack
 
         view.addSubview(stack)
+        let insets = contentInsets()
         var constraints: [NSLayoutConstraint] = [
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: view.topAnchor),
-            // Size the player to its controls — do not stretch and leave a hole
-            // when the playlist closes (extra Friends height goes to the buddy list).
-            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: insets.horizontal),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -insets.horizontal),
+            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: insets.top),
+            // Size the player to its controls so closing the playlist does not
+            // leave empty space under the transport. Extra bottom inset clears the grow box.
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -insets.bottom),
             equalizer.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scrubber.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            pluginTitle.widthAnchor.constraint(equalTo: stack.widthAnchor),
             trackLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ]
         if let fxPanel {
@@ -305,6 +308,74 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         if invalidateHostLayout {
             onLayoutInvalidated?()
         }
+    }
+
+    /// Frame width that fits the transport buttons, including Classic side chrome.
+    public func preferredContentWidth() -> CGFloat {
+        _ = view
+        let buttons = measuredTransportWidth()
+        let body = buttons + contentInsets().horizontal * 2
+        let sideChrome = appearance == .classic ? ClassicMetrics.standard.windowFrameWidth * 2 : 0
+        return max(1, ceil(body + sideChrome))
+    }
+
+    /// Body height for the current playlist / FX state, independent of the window frame.
+    public func preferredContentHeight() -> CGFloat {
+        _ = view
+        guard let contentStack else { return 120 }
+        let rows = contentStack.arrangedSubviews
+        guard !rows.isEmpty else { return 120 }
+        let insets = contentInsets()
+        var height = insets.top + insets.bottom
+        for (index, subview) in rows.enumerated() {
+            if index > 0 {
+                let custom = contentStack.customSpacing(after: rows[index - 1])
+                height += custom == NSStackView.useDefaultSpacing ? contentStack.spacing : custom
+            }
+            height += Self.rowHeight(subview)
+        }
+        return max(1, ceil(height))
+    }
+
+    /// Horizontal padding around the buttons, plus room under them for the grow box.
+    private func contentInsets() -> (horizontal: CGFloat, top: CGFloat, bottom: CGFloat) {
+        let pad = Self.contentInset
+        guard appearance == .classic else { return (pad, pad, pad) }
+        let metrics = ClassicMetrics.standard
+        let overlap = max(0, metrics.growBoxSize + metrics.windowBorderWidth - metrics.windowFrameWidth)
+        return (pad, pad, pad + overlap)
+    }
+
+    private func measuredTransportWidth() -> CGFloat {
+        if let row = transportRow as? NSStackView, !row.arrangedSubviews.isEmpty {
+            var width: CGFloat = 0
+            for (index, button) in row.arrangedSubviews.enumerated() {
+                if index > 0 { width += row.spacing }
+                let fitting = button.fittingSize.width
+                let intrinsic = button.intrinsicContentSize.width
+                if fitting > 1 {
+                    width += fitting
+                } else if intrinsic > 1, intrinsic < 10_000 {
+                    width += intrinsic
+                }
+            }
+            if width > 1 { return ceil(width) }
+        }
+        let count: CGFloat = 8
+        if appearance == .classic {
+            let side = ClassicMetrics.standard.buttonFaceHeight
+            let gap = ClassicMetrics.standard.spacingSmall
+            return count * side + (count - 1) * gap
+        }
+        return count * 24 + (count - 1) * 4
+    }
+
+    private static func rowHeight(_ subview: NSView) -> CGFloat {
+        let fitting = subview.fittingSize.height
+        if fitting > 1 { return ceil(fitting) }
+        let intrinsic = subview.intrinsicContentSize.height
+        if intrinsic > 1, intrinsic < 10_000 { return ceil(intrinsic) }
+        return 0
     }
 
     private func playlistHeight() -> CGFloat {
@@ -859,28 +930,6 @@ public final class MusicPlayerController: NSViewController, PluginContentControl
         } else {
             table.deselectAll(nil)
         }
-    }
-
-    private func makePluginTitleLabel(classic: Bool) -> NSView {
-        if classic {
-            let label = ClassicMenuLabel()
-            label.stringValue = "BananaPlayer"
-            label.font = ClassicTypography.geneva(ofSize: 16)
-            label.usesCrispText = true
-            label.textColor = ClassicColors.standard.bodyText
-            label.lineBreakMode = .byTruncatingTail
-            label.showsMarker = false
-            label.heightAnchor.constraint(equalToConstant: 13).isActive = true
-            return label
-        }
-        let field = NSTextField(labelWithString: "BananaPlayer")
-        field.font = .systemFont(ofSize: 11, weight: .medium)
-        field.textColor = .secondaryLabelColor
-        field.lineBreakMode = .byTruncatingTail
-        field.translatesAutoresizingMaskIntoConstraints = false
-        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return field
     }
 
     private func makeEQBandLabel(_ text: String, classic: Bool) -> NSView {

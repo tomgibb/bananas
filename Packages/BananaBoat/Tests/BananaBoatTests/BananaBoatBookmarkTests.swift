@@ -23,4 +23,19 @@ final class BananaBoatBookmarkTests: XCTestCase {
         manager.remove(id: added.id)
         XCTAssertTrue(manager.load().isEmpty)
     }
+
+    func testHomePageDefaultsToClone() {
+        let suiteName = "bananaboat.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let pluginDefaults = PluginDefaults(defaults: defaults, pluginID: "bananaboat")
+
+        XCTAssertEqual(BananaBoatHomePage.urlString(in: pluginDefaults), "https://clone.fyi")
+
+        BananaBoatHomePage.save("https://example.com", defaults: pluginDefaults)
+        XCTAssertEqual(BananaBoatHomePage.urlString(in: pluginDefaults), "https://example.com")
+
+        BananaBoatHomePage.save("   ", defaults: pluginDefaults)
+        XCTAssertEqual(BananaBoatHomePage.urlString(in: pluginDefaults), "https://clone.fyi")
+    }
 }

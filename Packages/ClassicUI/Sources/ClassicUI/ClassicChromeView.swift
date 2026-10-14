@@ -224,8 +224,14 @@ public final class ClassicGrowBoxView: NSView {
                 frame.size.width = side
                 frame.size.height = bodyH + chrome
             } else {
-                frame.size.width = max(window.minSize.width, startFrame.width + deltaX)
-                frame.size.height = max(window.minSize.height, startFrame.height - deltaY)
+                frame.size.width = min(
+                    window.maxSize.width,
+                    max(window.minSize.width, startFrame.width + deltaX)
+                )
+                frame.size.height = min(
+                    window.maxSize.height,
+                    max(window.minSize.height, startFrame.height - deltaY)
+                )
             }
             frame.origin.y = startFrame.origin.y + startFrame.height - frame.size.height
             window.setFrame(frame, display: true)

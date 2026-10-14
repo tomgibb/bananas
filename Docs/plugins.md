@@ -22,11 +22,12 @@ Register compile-time plugins in `BuiltInPlugins.make()` and link the package fr
 | Plugin | Package | Menu |
 |---|---|---|
 | BananaChat | (app) | BananaApps → BananaChat → Show BananaChat (⇧⌘C); self actions (picture/status/page) live under BananaApps → BananaChat; Friends actions under BananaApps → BananaChat → Friends |
-| BananaPlayer | `FolderMusicPlayer` | BananaApps → BananaPlayer (⇧⌘M) toggles the stacked panel |
+| BananaPlayer | `FolderMusicPlayer` | BananaApps → BananaPlayer (⇧⌘M) toggles its own window |
 | BananaPublic | `ProfilePages` | BananaApps → BananaPublic… (⇧⌘P); open state restored after sign-in |
 | BananaTime | `BananaTime` | BananaApps → BananaTime (⇧⌘T) toggles the square clock window (signed-in only; open state restored after sign-in) |
 | BananaScope | `BananaScope` | BananaApps → BananaScope (⇧⌘S) toggles the visualizer window (signed-in only; open state restored after sign-in) |
 | Banana Blaster | `BananaBlaster` | BananaApps → Banana Blaster (⇧⌘B) opens Battlezone-98 Instant Action (signed-in only; window restore is title-only — Meshy meshes load when Instant Action starts) |
+| BananaVista | `BananaVista` | BananaApps → BananaVista (⇧⌘V) toggles a floor + shapes PNG toy (signed-in only; `plugin.bananavista.*`) |
 | BananaWars | `BananaWars` | BananaApps → BananaWars (⇧⌘R) toggles the produce-trading window (signed-in only; open state restored after sign-in) |
 | BananaSky | `BananaSky` | BananaApps → BananaSky (⇧⌘W) toggles a zip-code forecast window (signed-in only; open state restored after sign-in) |
 | BananaDark | `BananaDark` | BananaApps → BananaDark (⇧⌘D) toggles After Dark-style CSS screensavers (signed-in only; Modules picks active savers; open state restored after sign-in; `plugin.bananadark.*`) |
@@ -47,6 +48,8 @@ BananaTime is a square, scalable desk clock: Braun-inspired analog face or charc
 BananaScope is a dual-engine visualizer: **Metal** demoscene effects (plasma, fire, fractals, copper bars, …) plus **MilkDrop** via [libprojectM](https://github.com/projectM-visualizer/projectm) (LGPL-2.1). **Presets…** lists Metal effects plus a curated MilkDrop keeper set (`Resources/MilkDrop/keepers.json`). Set `BananaScopeController.presetsEditorEnabled = true` to open the full culled CotC editor (Keep checkboxes + Submit → Application Support). MilkDrop files download on demand into Application Support. Double-click cycles Metal palettes, or reopens the preset browser on MilkDrop. Optional **Sync to music** feeds BananaPlayer audio through `AudioSpectrumBus` (FFT bands + PCM ring for projectM). Classic (pixelated) applies to Metal only. Credits: `Resources/MilkDrop/CREDITS.md`. Keys: `plugin.bananascope.*` (older `plugin.bananasplit.*` keys are copied on launch).
 
 Banana Blaster is a SceneKit Battlezone-98 Instant Action toy: drive the Meshy banana tank, assault the enemy recycler across foggy terrain, chase or cockpit camera (`plugin.bananablaster.*`).
+
+BananaVista is a tiny postcard toy: cycle a floor (pool, checker, slab, sand, mirror, void), drop primitives + banana, drag to move, Look/Turn/Sun trackballs, Matte/Shiny/Glass/Metal, Save PNG at 16:9 or square (`plugin.bananavista.*`).
 
 BananaBrowse is the HTML browser window (BananaBoat package).
 

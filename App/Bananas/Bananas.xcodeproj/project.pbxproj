@@ -26,6 +26,7 @@
 		A10000000000000000000090 /* BananaPeel in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000091 /* BananaPeel */; };
 		A10000000000000000000092 /* BananaSky in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000093 /* BananaSky */; };
 		A100000000000000000000A0 /* BananaDark in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000A1 /* BananaDark */; };
+		A100000000000000000000D0 /* BananaVista in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000D1 /* BananaVista */; };
 		A100000000000000000000B0 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000B2 /* Sparkle */; };
 /* End PBXBuildFile section */
 
@@ -74,6 +75,7 @@
 				A10000000000000000000090 /* BananaPeel in Frameworks */,
 				A10000000000000000000092 /* BananaSky in Frameworks */,
 				A100000000000000000000A0 /* BananaDark in Frameworks */,
+				A100000000000000000000D0 /* BananaVista in Frameworks */,
 				A100000000000000000000B0 /* Sparkle in Frameworks */,
 			);
 		};
@@ -149,6 +151,7 @@
 				A10000000000000000000091 /* BananaPeel */,
 				A10000000000000000000093 /* BananaSky */,
 				A100000000000000000000A1 /* BananaDark */,
+				A100000000000000000000D1 /* BananaVista */,
 				A100000000000000000000B2 /* Sparkle */,
 			);
 			productName = Banana;
@@ -246,6 +249,7 @@
 				A1000000000000000000005F /* XCLocalSwiftPackageReference "../../Packages/BananaPeel" */,
 				A10000000000000000000094 /* XCLocalSwiftPackageReference "../../Packages/BananaSky" */,
 				A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */,
+				A100000000000000000000D2 /* XCLocalSwiftPackageReference "../../Packages/BananaVista" */,
 				A100000000000000000000B1 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 100;
@@ -661,6 +665,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../Packages/BananaDark;
 		};
+		A100000000000000000000D2 /* XCLocalSwiftPackageReference "../../Packages/BananaVista" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../Packages/BananaVista;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -769,6 +777,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A100000000000000000000A2 /* XCLocalSwiftPackageReference "../../Packages/BananaDark" */;
 			productName = BananaDark;
+		};
+		A100000000000000000000D1 /* BananaVista */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000D2 /* XCLocalSwiftPackageReference "../../Packages/BananaVista" */;
+			productName = BananaVista;
 		};
 		A100000000000000000000B2 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;

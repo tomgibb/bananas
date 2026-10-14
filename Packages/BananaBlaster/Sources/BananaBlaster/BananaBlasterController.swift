@@ -15,6 +15,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
     private var hudTimer: Timer?
+    private var lastHUDPicture: HUDPicture?
     private var powerObservers: [NSObjectProtocol] = []
 
     public init(appearance: Appearance, defaults: PluginDefaults) {
@@ -177,11 +178,19 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.gunHeat = session.gunHeat
         hud.gunOverheated = session.gunOverheated
         hud.paused = session.paused
+        hud.showHelp = session.showHelp
+        hud.wingMenuOpen = session.wingMenuOpen
+        hud.wingMenuCursor = session.wingMenuCursor
+        hud.wingOrder = session.wingOrder
         hud.showClickHint = !session.input.state.mouseCaptured && !session.paused && session.missionState == .playing
         hud.cockpit = session.cameraMode == .cockpit
         hud.heading = session.heading
         hud.score = session.score
+        hud.allyUnitCount = session.allyUnitCount
         hud.blips = session.radarBlips
+        hud.baseRadarMarks = session.baseRadarMarks
+        hud.homeRadarMark = session.homeRadarMark
+        hud.sitRep = session.sitRep
         hud.grenadeCharge = session.grenadeCharge
         hud.grenadeAmmo = session.grenadeAmmo
         hud.zombieCharges = session.zombieCharges
@@ -206,6 +215,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.airstrikeCool = session.airstrikeCool
         hud.airstrikeCallsign = session.airstrikeCallsign
         hud.airstrikeTokens = session.airstrikeTokens
+        hud.forceFieldAbortLine = session.forceFieldAbortLine
         hud.sniperZoomed = session.sniperZoomed
         hud.sniperAmmo = session.sniperAmmo
         hud.sniperAmmoMax = MissionConfig.sniperAmmoMax
@@ -215,9 +225,13 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.cavePrizeKind = session.cavePrizeKind
         hud.cavePrizeLooted = session.cavePrizeLooted
         hud.buildMenuOpen = session.buildMenuOpen
-        hud.buildMenuSelectedIndex = session.buildMenuCraft.rawValue
-        hud.buildMenuColumns = ScrapCraftKind.allCases.map {
-            ($0.displayName, $0.scrapCost, Int($0.buildSeconds.rounded()))
+        let yardOfferings = session.scrapYardOfferings()
+        hud.buildMenuSelectedIndex = yardOfferings.firstIndex(of: session.buildMenuCraft) ?? 0
+        hud.buildMenuColumns = yardOfferings.map { craft in
+            let lockLine = craft == .mothership && !session.mothershipYardUnlocked
+                ? MissionConfig.mothershipLockLine
+                : nil
+            return (craft.displayName, craft.scrapCost, Int(craft.buildSeconds.rounded()), lockLine)
         }
         hud.buildMenuScrap = session.score
         hud.buildMenuFlash = session.buildMenuFlash
@@ -296,7 +310,11 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
             hud.missionOverlay = nil
             hud.missionHint = "RESTART? PRESS R"
         }
-        hud.needsDisplay = true
+        let picture = HUDPicture(hud)
+        if picture != lastHUDPicture {
+            lastHUDPicture = picture
+            hud.needsDisplay = true
+        }
         if view.window?.isKeyWindow != true {
             session.input.clearHeld()
         }
@@ -323,8 +341,11 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
                 }
                 // Always swallow gameplay keys while our window is key.
                 if self.view.window?.isKeyWindow == true {
+                    // W S A D R T F X Z C B H V E L Space Shift Esc Return
+                    // arrows + main 1–5 + numpad 2/8 (wing menu; arrows drive until it opens).
                     let gameplay: Set<UInt16> = [
-                        13, 1, 0, 2, 3, 5, 6, 7, 15, 49, 56, 8, 36, 53, 76,
+                        13, 1, 0, 2, 3, 5, 6, 7, 9, 15, 17, 49, 56, 8, 36, 53, 76,
+                        18, 19, 20, 21, 23, 84, 91,
                         123, 124, 125, 126,
                     ]
                     if gameplay.contains(code) || session.input.state.mouseCaptured {
@@ -385,5 +406,96 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
             NSEvent.removeMonitor(mouseMonitor)
             self.mouseMonitor = nil
         }
+    }
+}
+
+/// Quantized cockpit picture. Identical frames skip the AppKit redraw.
+private struct HUDPicture: Equatable {
+    var token: String
+
+    init(_ hud: HUDView) {
+        var parts: [String] = []
+        func add(_ value: String) { parts.append(value) }
+        add("h\(Int(hud.health.rounded()))")
+        add("j\(Int((hud.jumpReady * 20).rounded()))")
+        add("sh\(Int((hud.shieldFrac * 20).rounded()))")
+        add("sp\(Int(hud.speed.rounded()))")
+        add(hud.nextGunLeft ? "L" : "R")
+        add("heat\(Int((hud.gunHeat * 100).rounded()))")
+        add(hud.gunOverheated ? "hot" : "cool")
+        add(hud.paused ? "pause" : "run")
+        add(hud.showHelp ? "help" : "")
+        add(hud.wingMenuOpen ? "wing" : "")
+        add("wc\(hud.wingMenuCursor.rawValue)")
+        add("wo\(hud.wingOrder.rawValue)")
+        add(hud.showClickHint ? "click" : "")
+        add(hud.cockpit ? "pit" : "chase")
+        add("hdg\(Int((hud.heading * 180 / .pi).rounded()))")
+        add("sc\(hud.score)")
+        add("au\(hud.allyUnitCount)")
+        for b in hud.blips {
+            let kind: String
+            switch b.kind {
+            case .tank: kind = "t"
+            case .recycler: kind = "r"
+            case .tower: kind = "w"
+            case .cave: kind = "c"
+            }
+            add("b\(Int(b.x.rounded())),\(Int(b.z.rounded())),\(b.friendly ? 1 : 0),\(kind)")
+        }
+        for m in hud.baseRadarMarks {
+            add("m\(Int(m.x.rounded())),\(Int(m.z.rounded())),\(m.campaignIndex),\(m.onRim ? 1 : 0),\(m.showDigit ? 1 : 0)")
+        }
+        if let home = hud.homeRadarMark {
+            add("home\(Int(home.x.rounded())),\(Int(home.z.rounded()))")
+        }
+        if let sit = hud.sitRep {
+            let towers = sit.powerTowers.map { "\($0.label)\(Int(($0.frac * 10).rounded()))" }.joined()
+            add("sit\(sit.shortName)\(sit.campaignIndex)\(Int((sit.baseFrac * 20).rounded()))\(sit.protected)\(sit.enemies)\(towers)")
+        }
+        add("g\(Int((hud.grenadeCharge * 20).rounded()))\(hud.grenadeAmmo)")
+        add("z\(hud.zombieCharges)\(Int(hud.zombieCool.rounded()))")
+        add("eb\(Int((hud.enemyBaseFrac * 20).rounded()))")
+        add("ra\(hud.recyclersAlive)/\(hud.recyclersTotal)")
+        add(hud.recyclerPips.map { $0 ? "1" : "0" }.joined())
+        add("lv\(hud.livesRemaining)")
+        add("ho\(hud.hostilesAlive)")
+        if let nav = hud.navToBase {
+            add("nav\(Int(nav.x.rounded())),\(Int(nav.z.rounded()))")
+        }
+        add(hud.targetName ?? "")
+        add("th\(Int(((hud.targetHealthFrac ?? -1) * 20).rounded()))")
+        add(hud.vehicleName)
+        add(hud.bannerOverlay ?? "")
+        add("as\(Int((hud.airstrikeCharge * 20).rounded()))\(Int(hud.airstrikeCool.rounded()))\(hud.airstrikeCallsign ?? "")\(hud.airstrikeTokens)")
+        add(hud.forceFieldAbortLine ?? "")
+        add(hud.sniperZoomed ? "zoom" : "")
+        add("sa\(hud.sniperAmmo)\(hud.sniperReticleHot ? 1 : 0)\(hud.sniperScopeReadout)")
+        add(hud.interactionPrompt ?? "")
+        add("\(hud.cavePrizeKind.map { "\($0)" } ?? "")\(hud.cavePrizeLooted ? 1 : 0)")
+        add(hud.buildMenuOpen ? "build\(hud.buildMenuSelectedIndex)\(hud.buildMenuScrap)\(hud.buildMenuFlash ?? "")" : "")
+        add("bp\(Int(((hud.scrapBuildProgress ?? -1) * 20).rounded()))\(hud.scrapBuildLabel ?? "")")
+        add("\(hud.scrapReadyLine ?? "")\(hud.scrapReadyVisible ? 1 : 0)")
+        add(hud.pillStatusLine ?? "")
+        if let p = hud.pillStatusScreenPoint {
+            add("pp\(Int(p.x / 2))\(Int(p.y / 2))")
+        }
+        add("ct\(Int(((hud.clobberTitleAge ?? -1) * 10).rounded()))")
+        add("ft\(Int(((hud.finalBattleTitleAge ?? -1) * 10).rounded()))")
+        for comic in hud.clobberComics {
+            add("co\(comic.name)\(Int(comic.nx * 20))\(Int(comic.ny * 20))\(Int((comic.age * 10).rounded()))")
+        }
+        add(hud.controlModeName)
+        add(hud.loadingLine)
+        add("lf\(Int((hud.loadingFrac * 20).rounded()))\(hud.loadingDoneSteps.joined(separator: ","))")
+        add(hud.showTitle ? "title" : "")
+        add(hud.showLoading ? "load" : "")
+        add(hud.deathOverlay ?? "")
+        add(hud.missionHint ?? "")
+        add(hud.missionOverlay ?? "")
+        if hud.showTitle {
+            add("blink\(Int((hud.titleBlinkPhase * 8).rounded()))")
+        }
+        token = parts.joined(separator: "|")
     }
 }

@@ -20,6 +20,7 @@ enum CaveSite {
     case citrusMix
     case orchardBlend
     case fruitSalad
+    case fruitCity
     /// Freestanding berry shrine (not tied to a pad).
     case berryHollow
     case jamVault
@@ -27,7 +28,7 @@ enum CaveSite {
     static var allCases: [CaveSite] {
         [
             .bananaPatch, .orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix,
-            .orchardBlend, .fruitSalad, .berryHollow, .jamVault,
+            .orchardBlend, .fruitSalad, .fruitCity, .berryHollow, .jamVault,
         ]
     }
 
@@ -40,6 +41,7 @@ enum CaveSite {
         case .citrusMix: .citrusMix
         case .orchardBlend: .orchardBlend
         case .fruitSalad: .fruitSalad
+        case .fruitCity: .fruitCity
         case .berryHollow, .jamVault: nil
         }
     }
@@ -59,7 +61,8 @@ enum CaveSite {
         case .jamVault:
             // Mid-southeast pocket — second strawberry force shrine.
             return clamp(SIMD2(420, -380))
-        case .bananaPatch, .orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix, .orchardBlend, .fruitSalad:
+        case .bananaPatch, .orangeGrove, .appleOrchard, .grapeVineyard, .citrusMix,
+             .orchardBlend, .fruitSalad, .fruitCity:
             let p = pad!.xz
             let offset: SIMD2<Float>
             switch self {
@@ -70,6 +73,8 @@ enum CaveSite {
             case .citrusMix: offset = SIMD2(-90, -140)
             case .orchardBlend: offset = SIMD2(150, -30)
             case .fruitSalad: offset = SIMD2(50, -160)
+            // Fruit City sits on the south rim — offset north / inland.
+            case .fruitCity: offset = SIMD2(80, 160)
             case .berryHollow, .jamVault: offset = .zero
             }
             return clamp(SIMD2(p.x + offset.x, p.y + offset.y))
@@ -83,13 +88,14 @@ enum CaveSite {
         case .appleOrchard, .orchardBlend: .lemon
         case .grapeVineyard: .nukeToken
         case .fruitSalad: .peelPack
+        case .fruitCity: .nukeToken
         case .berryHollow, .jamVault: .raspberryBrigade
         }
     }
 
     var lootLabel: String {
         switch loot {
-        case .zombiePack: "ZOMBIE PACK"
+        case .zombiePack: "FLIP ENEMY PACK"
         case .lemon: "CITRUS SKY CRUISER"
         case .nukeToken: "BIG SHOT"
         case .peelPack: "PEEL PACK"
@@ -99,7 +105,7 @@ enum CaveSite {
 
     var takeBanner: String {
         switch loot {
-        case .zombiePack: "+3 ZOMBIES"
+        case .zombiePack: "+3 FLIP ENEMY"
         case .lemon: "YOU GET A CRUISER"
         case .nukeToken: "BIG BANANA SHOT ADDED"
         case .peelPack: "+\(MissionConfig.grenadeAmmoCaveReward) PEELS"

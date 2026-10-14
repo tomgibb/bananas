@@ -14,6 +14,7 @@ public final class BananaBoatController: NSViewController, PluginContentControll
 
     private var appearance: Appearance
     private let state = BananaBoatState()
+    private let pluginDefaults: PluginDefaults
     private let bookmarks: BananaBoatBookmarkManager
 
     private var addressField: ClassicTextField?
@@ -24,6 +25,8 @@ public final class BananaBoatController: NSViewController, PluginContentControll
     private var bookmarkButton: NSButton?
     private var bookmarkEditor: NSWindow?
     private var bookmarkTable: NSTableView?
+    private var homeEditor: NSWindow?
+    private var homeField: ClassicTextField?
     private var statusLabel: NSTextField?
     private var scrollView: ClassicScrollView?
     private var pageView: ClassicTextView?
@@ -48,6 +51,7 @@ public final class BananaBoatController: NSViewController, PluginContentControll
 
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
+        self.pluginDefaults = defaults
         self.bookmarks = BananaBoatBookmarkManager(defaults: defaults)
         super.init(nibName: nil, bundle: nil)
         state.onChange = { [weak self] in
@@ -74,8 +78,7 @@ public final class BananaBoatController: NSViewController, PluginContentControll
         super.viewDidLoad()
         bookmarkList = bookmarks.load()
         rebuild()
-        // Wiby surprise page meta-refreshes to a random indie site each request.
-        loadAddress("https://wiby.me/surprise/")
+        loadAddress(BananaBoatHomePage.urlString(in: pluginDefaults))
     }
 
     public override func viewWillAppear() {
@@ -125,9 +128,11 @@ public final class BananaBoatController: NSViewController, PluginContentControll
 
         let back = navButton(named: "nav-back", label: "Back", action: #selector(backClicked))
         let forward = navButton(named: "nav-forward", label: "Forward", action: #selector(forwardClicked))
+        let dice = navButton(named: "nav-dice", label: "Random", action: #selector(diceClicked))
         let stop = navButton(named: "nav-stop", label: "Stop", action: #selector(stopClicked))
         let go = navButton(named: "nav-go", label: "Go", action: #selector(goClicked), keyEquivalent: "\r")
         let bookmark = navButton(named: "nav-bookmark", label: "Bookmarks", action: #selector(bookmarkClicked(_:)))
+        let cog = navButton(named: "nav-cog", label: "Home Page", action: #selector(cogClicked))
 
         let field = ClassicTextField(placeholder: "http://")
         field.stringValue = state.currentURL
@@ -154,10 +159,12 @@ public final class BananaBoatController: NSViewController, PluginContentControll
 
         view.addSubview(back)
         view.addSubview(forward)
+        view.addSubview(dice)
         view.addSubview(stop)
         view.addSubview(field)
         view.addSubview(go)
         view.addSubview(bookmark)
+        view.addSubview(cog)
         view.addSubview(web)
         view.addSubview(status)
         view.addSubview(spin)
@@ -169,7 +176,10 @@ public final class BananaBoatController: NSViewController, PluginContentControll
             forward.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 8),
             forward.centerYAnchor.constraint(equalTo: back.centerYAnchor),
 
-            stop.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 8),
+            dice.leadingAnchor.constraint(equalTo: forward.trailingAnchor, constant: 8),
+            dice.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+
+            stop.leadingAnchor.constraint(equalTo: dice.trailingAnchor, constant: 8),
             stop.centerYAnchor.constraint(equalTo: back.centerYAnchor),
 
             field.leadingAnchor.constraint(equalTo: stop.trailingAnchor, constant: 12),
@@ -180,8 +190,11 @@ public final class BananaBoatController: NSViewController, PluginContentControll
             go.centerYAnchor.constraint(equalTo: back.centerYAnchor),
 
             bookmark.leadingAnchor.constraint(equalTo: go.trailingAnchor, constant: 8),
-            bookmark.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
             bookmark.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+
+            cog.leadingAnchor.constraint(equalTo: bookmark.trailingAnchor, constant: 8),
+            cog.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            cog.centerYAnchor.constraint(equalTo: back.centerYAnchor),
 
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
@@ -510,6 +523,7 @@ public final class BananaBoatController: NSViewController, PluginContentControll
     private func ensureWebPage() -> WKWebView {
         if let webPage { return webPage }
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
         let script = WKUserScript(
             source: Self.vintageStyleScript(),
             injectionTime: .atDocumentEnd,
@@ -640,11 +654,19 @@ public final class BananaBoatController: NSViewController, PluginContentControll
     }
 
     private func loadAddress(_ raw: String) {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let url = URL(string: withScheme) else { return }
+        guard let withScheme = Self.normalizedAddress(raw),
+              let url = URL(string: withScheme)
+        else { return }
         webPage?.load(URLRequest(url: url))
+    }
+
+    /// Adds `https://` when the text has no scheme. Empty and unparsable text yield nil.
+    private static func normalizedAddress(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard URL(string: withScheme) != nil else { return nil }
+        return withScheme
     }
 
     // MARK: - NSTextViewDelegate (in-app navigation)
@@ -822,6 +844,99 @@ public final class BananaBoatController: NSViewController, PluginContentControll
     @objc private func forwardClicked() { webPage?.goForward() }
     @objc private func stopClicked() { webPage?.stopLoading() }
 
+    /// Wiby's surprise page meta-refreshes to a different indie site on each request.
+    @objc private func diceClicked() {
+        guard let url = URL(string: "https://wiby.me/surprise/") else { return }
+        let request = URLRequest(
+            url: url,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            timeoutInterval: 60
+        )
+        webPage?.load(request)
+    }
+
+    @objc private func cogClicked() {
+        if let homeEditor {
+            homeField?.stringValue = BananaBoatHomePage.urlString(in: pluginDefaults)
+            homeEditor.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let panel = ClassicWindow(title: "Home Page", contentSize: NSSize(width: 340, height: 120))
+        panel.isUserResizable = false
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+
+        let label = ClassicLabel("Home website")
+        let field = ClassicTextField(placeholder: BananaBoatHomePage.defaultURLString)
+        field.stringValue = BananaBoatHomePage.urlString(in: pluginDefaults)
+        field.target = self
+        field.action = #selector(saveHomeClicked)
+
+        let cancel = ClassicButton(title: "Cancel")
+        cancel.target = self
+        cancel.action = #selector(closeHomeEditor)
+
+        let ok = ClassicButton(title: "OK", keyEquivalent: "\r")
+        ok.target = self
+        ok.action = #selector(saveHomeClicked)
+
+        let content = panel.bodyView
+        ClassicLayout.paintWindowBackground(content)
+        content.addSubview(label)
+        content.addSubview(field)
+        content.addSubview(cancel)
+        content.addSubview(ok)
+
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            label.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            label.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+
+            field.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            field.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            field.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+            field.heightAnchor.constraint(equalToConstant: 24),
+
+            ok.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            ok.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 12),
+
+            cancel.trailingAnchor.constraint(equalTo: ok.leadingAnchor, constant: -8),
+            cancel.centerYAnchor.constraint(equalTo: ok.centerYAnchor),
+        ])
+
+        homeEditor = panel
+        homeField = field
+        panel.defaultButtonCell = ok.cell as? NSButtonCell
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(field)
+    }
+
+    @objc private func closeHomeEditor() {
+        homeEditor?.close()
+    }
+
+    @objc private func saveHomeClicked() {
+        guard homeEditor != nil else { return }
+        let raw = homeField?.stringValue ?? ""
+        if raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            BananaBoatHomePage.save("", defaults: pluginDefaults)
+            homeField?.stringValue = BananaBoatHomePage.defaultURLString
+            homeEditor?.close()
+            statusLabel?.stringValue = "Home page set."
+            return
+        }
+        guard let url = Self.normalizedAddress(raw) else {
+            NSSound.beep()
+            return
+        }
+        BananaBoatHomePage.save(url, defaults: pluginDefaults)
+        homeField?.stringValue = url
+        homeEditor?.close()
+        statusLabel?.stringValue = "Home page set."
+    }
+
     @objc private func goClicked() {
         loadAddress(addressField?.stringValue ?? "")
     }
@@ -863,9 +978,15 @@ public final class BananaBoatController: NSViewController, PluginContentControll
     }
 
     public func windowWillClose(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === bookmarkEditor else { return }
-        bookmarkEditor = nil
-        bookmarkTable = nil
+        guard let window = notification.object as? NSWindow else { return }
+        if window === bookmarkEditor {
+            bookmarkEditor = nil
+            bookmarkTable = nil
+        }
+        if window === homeEditor {
+            homeEditor = nil
+            homeField = nil
+        }
     }
 
     public func numberOfRows(in tableView: NSTableView) -> Int {

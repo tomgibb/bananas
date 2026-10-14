@@ -57,3 +57,20 @@ public final class BananaBoatBookmarkManager {
         save(bookmarks)
     }
 }
+
+/// The page BananaBoat opens on launch. Unset values use clone.fyi.
+public enum BananaBoatHomePage {
+    public static let defaultURLString = "https://clone.fyi"
+    private static let storageKey = "homeURL"
+
+    public static func urlString(in defaults: PluginDefaults) -> String {
+        let raw = defaults.string(forKey: storageKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? defaultURLString : raw
+    }
+
+    public static func save(_ urlString: String, defaults: PluginDefaults) {
+        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.set(trimmed.isEmpty ? nil : trimmed, forKey: storageKey)
+    }
+}

@@ -178,7 +178,9 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
         setBodySize(size)
     }
 
-    func setBodySize(_ size: NSSize) {
+    /// - Parameter locksHeight: Pin the frame height to `size` so the grow box
+    ///   only changes width. Playlist / FX panels still resize through this method.
+    func setBodySize(_ size: NSSize, minimumSize: NSSize? = nil, locksHeight: Bool = false) {
         guard let window else { return }
         let chrome: CGFloat
         switch appearance {
@@ -186,6 +188,14 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
             chrome = 0
         case .classic:
             chrome = ClassicMetrics.standard.chromeHeight
+        }
+        let minWidth = minimumSize.map(\.width) ?? min(minContentSize.width, size.width)
+        let minHeight = (locksHeight ? size.height : (minimumSize?.height ?? min(minContentSize.height, size.height)))
+        window.minSize = NSSize(width: minWidth, height: minHeight + chrome)
+        if locksHeight {
+            var maxSize = window.maxSize
+            maxSize.height = size.height + chrome
+            window.maxSize = maxSize
         }
         let oldFrame = window.frame
         var newFrame = oldFrame
@@ -200,10 +210,6 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
         // setFrame (not setContentSize) — Classic borderless windows were not
         // reliably picking up width from setContentSize alone.
         window.setFrame(newFrame, display: true)
-        window.minSize = NSSize(
-            width: min(minContentSize.width, size.width),
-            height: min(minContentSize.height, size.height) + chrome
-        )
     }
 
     /// Body size matching `setBodySize` (content area, excluding Classic title/bottom chrome).

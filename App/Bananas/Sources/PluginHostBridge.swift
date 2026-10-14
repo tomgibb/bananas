@@ -166,6 +166,17 @@ final class PluginHostBridge: PluginHost {
         return pluginWindows[key]?.window.window?.isVisible == true
     }
 
+    func setWindowBodySize(
+        pluginID: String,
+        autosaveName: String,
+        size: NSSize,
+        minimumSize: NSSize,
+        locksHeight: Bool
+    ) {
+        let key = windowKey(pluginID: pluginID, autosaveName: autosaveName)
+        pluginWindows[key]?.window.setBodySize(size, minimumSize: minimumSize, locksHeight: locksHeight)
+    }
+
     func orderFrontWindow(pluginID: String, autosaveName: String) {
         let key = windowKey(pluginID: pluginID, autosaveName: autosaveName)
         pluginWindows[key]?.window.window?.makeKeyAndOrderFront(nil)

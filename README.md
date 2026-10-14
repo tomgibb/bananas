@@ -31,6 +31,7 @@ Deployment target: macOS 14, Apple Silicon.
 - `BananaTime` — desk clock plugin (Plugins → BananaTime)
 - `BananaScope` — Metal demoscene visualizer (Plugins → BananaScope)
 - `BananaBlaster` — Battlezone-98 Instant Action banana-tank assault (Plugins → BananaBlaster)
+- `BananaVista` — floor generator + shapes → trippy PNG (Plugins → BananaVista, ⇧⌘V)
 - `BananaWars` — Dopewars-style produce trading; Banana Stand is a random hijack destination (Plugins → BananaWars, ⇧⌘R)
 - `BananaSky` — US zip-code forecast with a GIF per sky (Plugins → BananaSky, ⇧⌘W)
 

@@ -74,6 +74,9 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
     private var pendingKeepers: [String: String] = [:]
 
     private static let listFont = ClassicTypography.charcoal(ofSize: 12)
+    /// Narrow companion list. Sits beside the visualizer instead of on top of it.
+    private static let panelWidth: CGFloat = 280
+    private static let minPanelWidth: CGFloat = 220
     private static let creditsURL = URL(string: "https://github.com/projectM-visualizer/presets-cream-of-the-crop")!
 
     func show(relativeTo host: NSWindow?) {
@@ -89,6 +92,7 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
             configureEditorChrome()
             reloadRows(selectCurrent: true)
             updateStatusLine()
+            place(window, beside: host)
             window.makeKeyAndOrderFront(nil)
             searchField?.window?.makeFirstResponder(searchField)
             return
@@ -96,10 +100,10 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
 
         let panel = ClassicWindow(
             title: mode == .editor ? "Presets (Editor)" : "Presets",
-            contentSize: NSSize(width: 520, height: 440)
+            contentSize: NSSize(width: Self.panelWidth, height: 440)
         )
         panel.isUserResizable = true
-        panel.minSize = NSSize(width: 400, height: 300)
+        panel.minSize = NSSize(width: Self.minPanelWidth, height: 280)
         panel.isReleasedWhenClosed = false
         panel.delegate = self
         panel.appearance = NSAppearance(named: .aqua)
@@ -130,8 +134,9 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
 
         let nameCol = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("name"))
         nameCol.title = "Preset"
-        nameCol.width = 440
-        nameCol.minWidth = 200
+        nameCol.width = Self.panelWidth - 48
+        nameCol.minWidth = 80
+        nameCol.resizingMask = .autoresizingMask
         tableView.addTableColumn(nameCol)
 
         let scroll = ClassicScrollView()
@@ -168,6 +173,8 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
         credits.font = ClassicTypography.genevaExact(ofSize: 12)
         credits.contentTintColor = .black
         credits.setButtonType(.momentaryChange)
+        credits.setContentHuggingPriority(.required, for: .horizontal)
+        credits.setContentCompressionResistancePriority(.required, for: .horizontal)
         creditsButton = credits
 
         let submit = ClassicButton(title: "Submit")
@@ -197,11 +204,11 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
 
             search.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             search.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            search.widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            search.widthAnchor.constraint(greaterThanOrEqualToConstant: 80),
 
             credits.leadingAnchor.constraint(equalTo: search.trailingAnchor, constant: 10),
             credits.centerYAnchor.constraint(equalTo: search.centerYAnchor),
-            credits.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -12),
+            credits.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
         ])
 
         window = panel
@@ -210,17 +217,60 @@ final class MilkDropBrowserController: NSObject, NSWindowDelegate, NSTableViewDa
         reloadRows(selectCurrent: true)
         updateStatusLine()
 
-        if let host {
-            let origin = NSPoint(
-                x: host.frame.midX - panel.frame.width / 2,
-                y: host.frame.midY - panel.frame.height / 2
-            )
-            panel.setFrameOrigin(origin)
-        } else {
-            panel.center()
-        }
+        place(panel, beside: host)
         panel.makeKeyAndOrderFront(nil)
         search.window?.makeFirstResponder(search)
+    }
+
+    /// Park the list beside the visualizer. Right, then left, then below, then above.
+    /// Overlap only when none of those fit on screen.
+    private func place(_ panel: NSWindow, beside host: NSWindow?) {
+        guard let host else {
+            panel.center()
+            return
+        }
+        let gap: CGFloat = 8
+        let screen = host.screen ?? panel.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? panel.frame
+        let size = panel.frame.size
+
+        func onScreen(_ point: NSPoint) -> Bool {
+            let rect = NSRect(origin: point, size: size)
+            return rect.minX >= visible.minX - 0.5
+                && rect.maxX <= visible.maxX + 0.5
+                && rect.minY >= visible.minY - 0.5
+                && rect.maxY <= visible.maxY + 0.5
+        }
+
+        func missesHost(_ point: NSPoint) -> Bool {
+            let rect = NSRect(origin: point, size: size).insetBy(dx: -1, dy: -1)
+            return !rect.intersects(host.frame)
+        }
+
+        func yBeside() -> CGFloat {
+            var y = host.frame.maxY - size.height
+            y = min(y, visible.maxY - size.height)
+            return max(y, visible.minY)
+        }
+
+        let right = NSPoint(x: host.frame.maxX + gap, y: yBeside())
+        let left = NSPoint(x: host.frame.minX - gap - size.width, y: yBeside())
+        var belowX = host.frame.minX
+        belowX = min(max(belowX, visible.minX), visible.maxX - size.width)
+        let below = NSPoint(x: belowX, y: host.frame.minY - gap - size.height)
+        let above = NSPoint(x: belowX, y: host.frame.maxY + gap)
+
+        if let origin = [right, left, below, above].first(where: { onScreen($0) && missesHost($0) }) {
+            panel.setFrameOrigin(origin)
+            return
+        }
+
+        let rightRoom = visible.maxX - (host.frame.maxX + gap)
+        let leftRoom = (host.frame.minX - gap) - visible.minX
+        var fallback = rightRoom >= leftRoom ? right : left
+        fallback.x = min(max(fallback.x, visible.minX), max(visible.minX, visible.maxX - size.width))
+        fallback.y = min(max(fallback.y, visible.minY), max(visible.minY, visible.maxY - size.height))
+        panel.setFrameOrigin(fallback)
     }
 
     private func configureEditorChrome() {

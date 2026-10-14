@@ -145,7 +145,12 @@ public final class ClassicWindow: NSWindow {
         if let ratio = bodyAspectRatio, ratio.width > 0, ratio.height > 0 {
             setFrame(Self.largestAspectFitting(ratio, in: screen.visibleFrame, minSize: minSize), display: true)
         } else {
-            setFrame(screen.visibleFrame, display: true)
+            var frame = screen.visibleFrame
+            let width = min(max(frame.width, minSize.width), maxSize.width)
+            let height = min(max(frame.height, minSize.height), maxSize.height)
+            frame.origin.y += frame.height - height
+            frame.size = NSSize(width: width, height: height)
+            setFrame(frame, display: true)
         }
     }
 

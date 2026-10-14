@@ -33,6 +33,23 @@ struct GameInputState {
     /// Scrap-yard selection (edge).
     var menuLeftPressed = false
     var menuRightPressed = false
+    var menuUpPressed = false
+    var menuDownPressed = false
+    /// H — toggle full-screen command help (works while paused).
+    var helpPressed = false
+    /// V — toggle wing command menu (works while paused).
+    var wingMenuPressed = false
+    /// Wing menu navigation (edge).
+    var wingMenuUpPressed = false
+    var wingMenuDownPressed = false
+    /// Return / keypad Enter — confirm highlighted wing order.
+    var wingMenuConfirmPressed = false
+    /// Number keys 1–5 while the wing menu is open (edge).
+    var wingOrder1Pressed = false
+    var wingOrder2Pressed = false
+    var wingOrder3Pressed = false
+    var wingOrder4Pressed = false
+    var wingOrder5Pressed = false
     var mouseDelta = SIMD2<Float>.zero
     var paused = false
     var mouseCaptured = false
@@ -122,7 +139,8 @@ final class GameInput {
         CGAssociateMouseAndMouseCursorPosition(boolean_t(1))
     }
 
-    func beginFrame() -> GameInputState {
+    /// `arrowsForWingMenu` hands up/down to the wing list. W/S and left/right still drive.
+    func beginFrame(arrowsForWingMenu: Bool = false) -> GameInputState {
         lock.lock()
         defer { lock.unlock() }
 
@@ -130,8 +148,8 @@ final class GameInput {
             keys.contains(hid)
         }
 
-        state.forward = held(UInt16(kVK_ANSI_W)) || held(UInt16(kVK_UpArrow))
-        state.reverse = held(UInt16(kVK_ANSI_S)) || held(UInt16(kVK_DownArrow))
+        state.forward = held(UInt16(kVK_ANSI_W)) || (!arrowsForWingMenu && held(UInt16(kVK_UpArrow)))
+        state.reverse = held(UInt16(kVK_ANSI_S)) || (!arrowsForWingMenu && held(UInt16(kVK_DownArrow)))
         state.steerLeft = held(UInt16(kVK_ANSI_A)) || held(UInt16(kVK_LeftArrow))
         state.steerRight = held(UInt16(kVK_ANSI_D)) || held(UInt16(kVK_RightArrow))
 
@@ -151,8 +169,10 @@ final class GameInput {
         state.toggleCamera = edgeKeys.contains(UInt16(kVK_ANSI_C))
         state.recover = edgeKeys.contains(UInt16(kVK_ANSI_R))
         state.enterVehicle = edgeKeys.contains(UInt16(kVK_ANSI_E)) && !state.paused
+        // Hold X — Banana Nuke paint. Tap X — Flip Enemy convert (tank only).
         state.airstrikeHeld = held(UInt16(kVK_ANSI_X)) && !state.paused
-        state.zombiePressed = edgeKeys.contains(UInt16(kVK_ANSI_Z)) && !state.paused
+        state.zombiePressed = edgeKeys.contains(UInt16(kVK_ANSI_X)) && !state.paused
+        // T — sniper scope on foot.
         state.sniperTogglePressed = edgeKeys.contains(UInt16(kVK_ANSI_T)) && !state.paused
         state.takePressed = edgeKeys.contains(UInt16(kVK_ANSI_E)) && !state.paused
         state.leavePressed = edgeKeys.contains(UInt16(kVK_ANSI_L)) && !state.paused
@@ -168,6 +188,31 @@ final class GameInput {
         state.menuRightPressed =
             edgeKeys.contains(UInt16(kVK_RightArrow))
             || edgeKeys.contains(UInt16(kVK_ANSI_D))
+        // Build menu freezes the tank — arrows / W/S move the 2×3 highlight.
+        state.menuUpPressed =
+            edgeKeys.contains(UInt16(kVK_UpArrow))
+            || edgeKeys.contains(UInt16(kVK_ANSI_W))
+        state.menuDownPressed =
+            edgeKeys.contains(UInt16(kVK_DownArrow))
+            || edgeKeys.contains(UInt16(kVK_ANSI_S))
+        state.helpPressed = edgeKeys.contains(UInt16(kVK_ANSI_H))
+        state.wingMenuPressed = edgeKeys.contains(UInt16(kVK_ANSI_V))
+        // Up/down arrows move the list while it is open; numpad 8/2 always do.
+        state.wingMenuUpPressed =
+            edgeKeys.contains(UInt16(kVK_ANSI_Keypad8))
+            || (arrowsForWingMenu && edgeKeys.contains(UInt16(kVK_UpArrow)))
+        state.wingMenuDownPressed =
+            edgeKeys.contains(UInt16(kVK_ANSI_Keypad2))
+            || (arrowsForWingMenu && edgeKeys.contains(UInt16(kVK_DownArrow)))
+        state.wingMenuConfirmPressed =
+            edgeKeys.contains(UInt16(kVK_Return))
+            || edgeKeys.contains(UInt16(kVK_ANSI_KeypadEnter))
+        // Main-row digits only — numpad 2/8 steer the highlight.
+        state.wingOrder1Pressed = edgeKeys.contains(UInt16(kVK_ANSI_1))
+        state.wingOrder2Pressed = edgeKeys.contains(UInt16(kVK_ANSI_2))
+        state.wingOrder3Pressed = edgeKeys.contains(UInt16(kVK_ANSI_3))
+        state.wingOrder4Pressed = edgeKeys.contains(UInt16(kVK_ANSI_4))
+        state.wingOrder5Pressed = edgeKeys.contains(UInt16(kVK_ANSI_5))
 
         state.mouseDelta = pendingMouse
         pendingMouse = .zero
@@ -209,6 +254,18 @@ final class GameInput {
         state.buildMenuPressed = false
         state.menuLeftPressed = false
         state.menuRightPressed = false
+        state.menuUpPressed = false
+        state.menuDownPressed = false
+        state.helpPressed = false
+        state.wingMenuPressed = false
+        state.wingMenuUpPressed = false
+        state.wingMenuDownPressed = false
+        state.wingMenuConfirmPressed = false
+        state.wingOrder1Pressed = false
+        state.wingOrder2Pressed = false
+        state.wingOrder3Pressed = false
+        state.wingOrder4Pressed = false
+        state.wingOrder5Pressed = false
         state.mouseDelta = .zero
         lock.unlock()
     }

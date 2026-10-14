@@ -11,7 +11,7 @@ ClassicUI → Bananas presentation → ChatCore
                                                    ↓
                                                Prosody
 
-AppPlugins ← Bananas host → FolderMusicPlayer, ProfilePages, BananaTime, BananaScope, BananaBlaster, BananaWars, BananaJam (and other plugins)
+AppPlugins ← Bananas host → FolderMusicPlayer, ProfilePages, BananaTime, BananaScope, BananaBlaster, BananaVista, BananaWars, BananaJam (and other plugins)
 ```
 
 - ClassicUI knows nothing about buddies, messages, or XMPP.
