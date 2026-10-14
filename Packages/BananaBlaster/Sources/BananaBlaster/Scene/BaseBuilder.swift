@@ -118,10 +118,10 @@ enum AssaultPad: Int, CaseIterable {
         case .citrusMix: SIMD2(690, 750)
         case .orchardBlend: SIMD2(-840, 390)
         case .fruitSalad: SIMD2(30, 960)
-        // NE of home (~300u) — soft intro before the rim war.
-        case .bananaPatch: SIMD2(200, -620)
-        // South rim — clear of Banana Patch.
-        case .fruitCity: SIMD2(-400, -1000)
+        // NE of home (~820u) — intro fight clear of the palace leash.
+        case .bananaPatch: SIMD2(640, -320)
+        // SW south rim (~780u) — clear of Banana Patch and the palace.
+        case .fruitCity: SIMD2(-720, -1150)
         case .skySentinel:
             if MissionConfig.sentinel_testing {
                 // Far enough from home to fight without stacking on the banana pad.
@@ -252,11 +252,11 @@ enum AssaultPad: Int, CaseIterable {
         case .orangeGrove: 4
         case .appleOrchard: 4
         case .grapeVineyard: 6
-        case .orchardBlend: 10
-        case .citrusMix: 8
-        case .fruitSalad: 12
-        case .fruitCity: 14
-        case .skySentinel: 16
+        case .orchardBlend: 12
+        case .citrusMix: 10
+        case .fruitSalad: 14
+        case .fruitCity: 16
+        case .skySentinel: 18
         }
     }
 
@@ -268,11 +268,11 @@ enum AssaultPad: Int, CaseIterable {
         case .orangeGrove: 12
         case .appleOrchard: 11
         case .grapeVineyard: 9.5
-        case .orchardBlend: 6.5
-        case .citrusMix: 8
-        case .fruitSalad: 5.5
-        case .fruitCity: 5.0
-        case .skySentinel: 4.5
+        case .orchardBlend: 5.5
+        case .citrusMix: 7
+        case .fruitSalad: 4.8
+        case .fruitCity: 4.4
+        case .skySentinel: 4.0
         }
     }
 
@@ -947,6 +947,9 @@ enum MissionConfig {
     /// Banana tank cruise (was old WW sprint), and double-tap W for a faster boost.
     static let tankSpeed: Float = 41.4
     static let tankSprintSpeed: Float = 62.1
+    /// Airborne W / WW — jet and flight-pill cruise should feel zippy vs ground.
+    static let tankAirSpeedMult: Float = 1.35
+    static let tankAirSprintMult: Float = 1.45
     static let maxLives: Int = 3
     static let enemyRecyclerHP: Float = 280
     /// Banana Palace home fortress — big, tanky, must not fall early.
@@ -1053,9 +1056,61 @@ enum MissionConfig {
     /// How far from a pad the player trips the whole garrison.
     static let defenseRadius: Float = 200
     /// Once alerted, how far units may chase from their recycler.
-    static let chaseLeash: Float = 230
+    static let chaseLeash: Float = 250
     static let fireMin: Float = 18
     static let fireMax: Float = 130
+    /// Total marauders that will spawn this Instant Action (waves until this quota).
+    static let marauderLevelQuota: Int = 30
+    /// How many moths drop in each wave (capped by concurrent + remaining quota).
+    static let marauderWaveSize: Int = 3
+    /// Max marauders alive on the planet at once.
+    static let marauderConcurrentCap: Int = 4
+    /// Quiet wait before the first wave.
+    static let marauderFirstWaveDelay: Float = 28
+    /// After a marauder / wave is wiped, wait this long then reset the next wave.
+    static let marauderWaveResetInterval: Float = 16
+    /// Spawn annulus around the palace — open terrain, clear of enemy pads.
+    static let marauderSpawnDistMin: Float = 380
+    static let marauderSpawnDistMax: Float = 560
+    /// Match Bag Bros craft scale.
+    static let marauderSpawnScale: Float = 1.0
+    /// Keep spawn / roam waypoints clear of the palace disk itself.
+    static let marauderRoamerMinHomeDist: Float = 280
+    /// Pad garrison may not enter this bubble around the Banana Palace.
+    static let padPalaceExclusionRadius: Float = 200
+    /// Zippy scrap heaps — dumb but quick.
+    static let marauderCruiseMult: Float = 1.55
+    static let marauderAccel: Float = 9.5
+    /// Softened hop amplitude (world units at full cruise).
+    static let marauderBounceAmp: Float = 0.55
+    /// Hop rate scales with speed.
+    static let marauderBounceRate: Float = 6.2
+    /// Tough enough that turrets don't erase them instantly (Bag Bros-scale scrap).
+    static let marauderHP: Float = 220
+    /// Stay clear of enemy pads when spawning / roaming.
+    static let marauderPadClearRadius: Float = 220
+    /// Sloppy shots into the palace / banana.
+    static let marauderDamageMult: Float = 0.42
+    static let marauderFireCool: Float = 1.85
+    /// Yaw scatter (radians) so bolts wander wide of the mark.
+    static let marauderAimScatter: Float = 0.38
+    /// Easy to pull off the palace — leave the fight and they forget.
+    static let marauderDistractRadius: Float = 130
+    /// Siren when a marauder enters this radius of HQ.
+    static let marauderAlertRadius: Float = 190
+    /// Don't re-blare the siren for this long.
+    static let marauderAlertCooldown: Float = 36
+    /// Intermediate roam waypoint distance from the palace before they commit.
+    static let marauderWaypointSlack: Float = 36
+    /// Bag Bros patrol ring around the palace.
+    static let bagBrosPatrolRadius: Float = 52
+    static let bagBrosPatrolSlack: Float = 14
+    /// How far from HQ Bag Bros shoot hostiles (raiders, marauders) — they don't leave patrol.
+    static let homeDefenseEngageRadius: Float = 170
+    /// Chrome spheres melt soft marauder scrap.
+    static let bagBrosMarauderDamageMult: Float = 2.4
+    /// Faster nose gun while a marauder is in the sights.
+    static let bagBrosMarauderFireCool: Float = 0.28
     static let towerFireMax: Float = 175
     static let recyclerFireMax: Float = 155
     /// Citadel of Forbidden pads — direct jam-ball defense.
@@ -1532,9 +1587,9 @@ enum MissionConfig {
 
     static var metalCubeDamage: Float = 22
     static var metalCubeSpeed: Float = 42
-    /// Giant chrome sphere radius / hit size.
-    static var metalCubeRadius: Float = 0.95
-    static var metalCubeHitRadius: Float = 1.35
+    /// Bag Bros chrome shot radius / hit size (kept small — BB pellets, not beach balls).
+    static var metalCubeRadius: Float = 0.28
+    static var metalCubeHitRadius: Float = 0.45
     /// Extra world push past the mesh nose so metal balls clear the hull.
     static var bagBrosMuzzleForward: Float = 1.6
     static var bagBrosMuzzleHeight: Float = 0.55

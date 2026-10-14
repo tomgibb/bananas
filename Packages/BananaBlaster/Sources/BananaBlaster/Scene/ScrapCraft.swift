@@ -13,7 +13,7 @@ enum ScrapCraftKind: Int, CaseIterable {
 
     var displayName: String {
         switch self {
-        case .bagBros: "THE BAG BROS"
+        case .bagBros: "BAG BROS (DEFEND HQ)"
         case .theBomb: "THE BOMB"
         case .mothership: "MOTHERSHIP"
         case .strawberry: "STRAWBERRY X \(MissionConfig.fruitPackSize)"
@@ -25,7 +25,8 @@ enum ScrapCraftKind: Int, CaseIterable {
     /// Name stamped on each spawned hull (no pack count).
     var unitDisplayName: String {
         switch self {
-        case .bagBros, .theBomb, .mothership: displayName
+        case .bagBros: "BAG BROS"
+        case .theBomb, .mothership: displayName
         case .strawberry: "STRAWBERRY"
         case .raspberry: "RASPBERRY"
         case .lemon: "CITRUS CRUISER"
@@ -121,7 +122,7 @@ enum ScrapCraftKind: Int, CaseIterable {
 
     var readyMessage: String {
         switch self {
-        case .bagBros: "\(displayName) READY"
+        case .bagBros: "BAG BROS DEFENDING HQ"
         case .theBomb: "THE BOMB ARMED"
         case .mothership: "MOTHERSHIP CONNECTED"
         case .strawberry, .raspberry, .lemon: "\(displayName) READY"

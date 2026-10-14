@@ -48,6 +48,16 @@ enum HUDTheme {
     static var cannonBarG: CGFloat = 0.45
     static var cannonBarB: CGFloat = 0.72
 
+    /// Scrap factory bake bar — chrome silver.
+    static var buildBarR: CGFloat = 0.78
+    static var buildBarG: CGFloat = 0.80
+    static var buildBarB: CGFloat = 0.84
+
+    /// Banana Palace HP under the status stack — peel yellow.
+    static var bananaHQBarR: CGFloat = 1.0
+    static var bananaHQBarG: CGFloat = 0.88
+    static var bananaHQBarB: CGFloat = 0.15
+
     /// Shared width for HULL / SPRING / CANNON so full bars line up.
     static var barWidth: CGFloat = 132
     /// Height unit — HULL = 3×, SPRING / CANNON = 2×.
@@ -139,6 +149,14 @@ enum HUDTheme {
 
     static var cannonBar: NSColor {
         NSColor(calibratedRed: cannonBarR, green: cannonBarG, blue: cannonBarB, alpha: 1)
+    }
+
+    static var buildBar: NSColor {
+        NSColor(calibratedRed: buildBarR, green: buildBarG, blue: buildBarB, alpha: 1)
+    }
+
+    static var bananaHQBar: NSColor {
+        NSColor(calibratedRed: bananaHQBarR, green: bananaHQBarG, blue: bananaHQBarB, alpha: 1)
     }
 
     static var reticle: NSColor {

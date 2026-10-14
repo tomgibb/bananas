@@ -237,6 +237,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.buildMenuFlash = session.buildMenuFlash
         hud.scrapBuildProgress = session.scrapBuildProgress
         hud.scrapBuildLabel = session.scrapBuildLabel
+        hud.bananaHQHealthFrac = session.bananaHQHealthFrac
         hud.scrapReadyLine = session.scrapReadyLine
         hud.scrapReadyVisible = session.scrapReadyVisible
         hud.pillStatusLine = session.pillStatusLine
@@ -475,6 +476,7 @@ private struct HUDPicture: Equatable {
         add("\(hud.cavePrizeKind.map { "\($0)" } ?? "")\(hud.cavePrizeLooted ? 1 : 0)")
         add(hud.buildMenuOpen ? "build\(hud.buildMenuSelectedIndex)\(hud.buildMenuScrap)\(hud.buildMenuFlash ?? "")" : "")
         add("bp\(Int(((hud.scrapBuildProgress ?? -1) * 20).rounded()))\(hud.scrapBuildLabel ?? "")")
+        add("hq\(Int((hud.bananaHQHealthFrac * 20).rounded()))")
         add("\(hud.scrapReadyLine ?? "")\(hud.scrapReadyVisible ? 1 : 0)")
         add(hud.pillStatusLine ?? "")
         if let p = hud.pillStatusScreenPoint {

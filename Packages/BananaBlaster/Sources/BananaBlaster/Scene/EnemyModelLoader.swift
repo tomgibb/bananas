@@ -72,6 +72,7 @@ enum EnemyModelLoader {
         _ = loadFruit(.lemon)
         _ = loadFruit(.watermelon)
         _ = loadFruit(.durian)
+        _ = loadFruit(.marauder)
         _ = loadBagBros()
         _ = loadFruit(.theBomb)
         _ = loadBase()
@@ -172,6 +173,9 @@ enum EnemyModelLoader {
         case "theBomb":
             // Meshy sedan — barrel along longest axis; +90° aims grille +Z.
             content.eulerAngles.y = .pi / 2
+        case "marauder":
+            // Meshy marauder — same barrel-along-X / nose +Z convention.
+            content.eulerAngles.y = .pi / 2
         case "cannon":
             // Rosechrome barrel along longest axis — +90° aims muzzle +Z.
             content.eulerAngles.y = .pi / 2
@@ -216,7 +220,7 @@ enum EnemyModelLoader {
                 let isFruitHull = [
                     "apple", "orange", "grape", "strawberry", "raspberry",
                     "citrusSkyCruiser", "pear", "watermelon", "durian", "banana", "bagBros",
-                    "theBomb",
+                    "theBomb", "marauder",
                 ].contains(name)
                 if isFruitHull {
                     // Punch Meshy fruit albedo — studio textures go muddy under lunar key light.
@@ -259,6 +263,8 @@ enum EnemyModelLoader {
         // Match banana tank hull length (TankLoader.bananaBlasterTargetLen).
         case "bagBros": targetLen = 8.2
         case "theBomb": targetLen = MissionConfig.theBombHullLength
+        // Same silhouette scale as Bag Bros — scrap heaps, not pad scouts.
+        case "marauder": targetLen = 8.2
         default: targetLen = 2.2
         }
         if longest > 0.01 {
@@ -477,6 +483,7 @@ extension FruitKind {
         case .mothership: "base"
         case .durian: "durian"
         case .theBomb: "theBomb"
+        case .marauder: "marauder"
         }
     }
 
@@ -495,6 +502,7 @@ extension FruitKind {
         case .mothership: "MOTHERSHIP"
         case .durian: "DURIAN TANK"
         case .theBomb: "THE BOMB"
+        case .marauder: "MARAUDER"
         }
     }
 }

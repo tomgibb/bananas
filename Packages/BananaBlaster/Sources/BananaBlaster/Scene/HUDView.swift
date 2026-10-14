@@ -87,6 +87,8 @@ final class HUDView: NSView {
     /// Scrap factory progress under status bars (nil = hidden).
     var scrapBuildProgress: Float?
     var scrapBuildLabel: String?
+    /// Banana Palace hull fraction 0…1.
+    var bananaHQHealthFrac: Float = 1
     /// Under-reticle READY blink.
     var scrapReadyLine: String?
     var scrapReadyVisible = false
@@ -1124,7 +1126,7 @@ final class HUDView: NSView {
             NSBezierPath(rect: trackRect).fill()
             let fill = CGFloat(max(0, min(1, frac)))
             if fill > 0.001 {
-                NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.15, alpha: 1).setFill()
+                HUDTheme.buildBar.setFill()
                 NSBezierPath(rect: NSRect(
                     x: trackRect.minX,
                     y: trackRect.minY,
@@ -1139,7 +1141,34 @@ final class HUDView: NSView {
                 at: NSPoint(x: trackRect.maxX + labelGap, y: labelY),
                 attrs: labelAttrs
             )
+            y -= gap
         }
+
+        // Two blank CANNON-sized rows, then Banana Palace HP.
+        let rowPitch = hUnit * 2 + gap
+        y -= rowPitch * 2
+        let hqH = hUnit * 2
+        y -= hqH
+        let hqTrack = NSRect(x: origin.x, y: y, width: barW, height: hqH)
+        track.setFill()
+        NSBezierPath(rect: hqTrack).fill()
+        let hqFill = CGFloat(max(0, min(1, bananaHQHealthFrac)))
+        if hqFill > 0.001 {
+            HUDTheme.bananaHQBar.setFill()
+            NSBezierPath(rect: NSRect(
+                x: hqTrack.minX,
+                y: hqTrack.minY,
+                width: hqTrack.width * hqFill,
+                height: hqTrack.height
+            )).fill()
+        }
+        let hqLabel = "BASE"
+        let hqLabelSize = (hqLabel as NSString).size(withAttributes: labelAttrs)
+        drawHUDLabel(
+            hqLabel,
+            at: NSPoint(x: hqTrack.maxX + labelGap, y: y + (hqH - hqLabelSize.height) * 0.5),
+            attrs: labelAttrs
+        )
     }
 
     /// Steady wing order — teal, tight under the reticle diamond.

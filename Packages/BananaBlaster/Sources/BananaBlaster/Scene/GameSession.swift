@@ -202,6 +202,16 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private(set) var scrapBuildProgress: Float?
     /// Craft name shown beside the scrap build progress bar.
     private(set) var scrapBuildLabel: String?
+    /// Banana Palace hull fraction for the left status stack.
+    var bananaHQHealthFrac: Float {
+        guard homeRecyclerIndex >= 0,
+              units.indices.contains(homeRecyclerIndex),
+              units[homeRecyclerIndex].alive
+        else { return 0 }
+        let u = units[homeRecyclerIndex]
+        guard u.maxHealth > 0 else { return 0 }
+        return max(0, min(1, u.health / u.maxHealth))
+    }
     /// Under-reticle READY line (nil when idle).
     private(set) var scrapReadyLine: String?
     /// True on the visible half of the READY blink.
@@ -224,6 +234,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private var scrapBuildJob: (craft: ScrapCraftKind, remaining: Float, duration: Float)?
     /// Edge-detect for Banana HQ proximity: full wing heal on arrive.
     private var wasNearBananaHQ = false
+    /// Cooldown between base-raid peels.
+    private var raidCheckCool: Float = 0
+    private var marauderAlertCool: Float = 0
+    /// How many marauders have been spawned toward `marauderLevelQuota`.
+    private var maraudersSpawnedThisLevel: Int = 0
+    /// True once a wave has gone live — wipe triggers the reset timer.
+    private var marauderWaveHadLife: Bool = false
     /// Cycles mothership beam colors so each shot is a different laser.
     private var mothershipLaserColor = 0
     private var buildMenuFlashTimer: Float = 0
@@ -568,7 +585,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var isTimedStrawberryEscort: Bool = false
         /// Cave RASPBERRY BRIGADE — permanent warships shooting purple jam-balls.
         var isRaspberryBrigade: Bool = false
-        /// Scrap-yard Bag Bros — permanent pack escort firing metal cubes.
+        /// Scrap-yard Bag Bros — palace home defenders (patrol HQ, do not follow the banana).
         var isBagBros: Bool = false
         /// Scrap-yard Funky Parliament mothership — fast hover escort firing colored lasers.
         var isScrapMothership: Bool = false
@@ -576,6 +593,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var isTheBomb: Bool = false
         /// Scrap-yard citrus cruiser — pack follower (palace / cave lemons do not use this).
         var isScrapLemon: Bool = false
+        /// Roving marauder (or legacy raid flag) assaulting the Banana Palace.
+        var isRaiding: Bool = false
+        /// Optional roam stop before committing on the palace (marauders).
+        var marauderWaypoint: SIMD2<Float>? = nil
         /// Hull life fraction (health / maxHealth). Drives tire-jet intensity.
         var bombPower: Float = 1
         /// Pad gun weapon — pink rosechrome vs tall disco beacon.
@@ -791,6 +812,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         scrapReadyHalfCyclesLeft = 0
         scrapReadyBlinkTimer = 0
         wasNearBananaHQ = false
+        raidCheckCool = MissionConfig.marauderFirstWaveDelay
+        marauderAlertCool = 0
+        maraudersSpawnedThisLevel = 0
+        marauderWaveHadLife = false
         buildMenuFlash = nil
         buildMenuFlashTimer = 0
         heading = 0
@@ -1523,6 +1548,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             spawnShowAllModels()
         }
 
+        // Marauders arrive in waves via `updateBaseRaids` — no free roam pack at t=0.
+
         let liveHostiles = units.filter {
             $0.faction == .enemy && ($0.role == .tank || $0.role == .hover)
         }.count
@@ -1717,6 +1744,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             case .mothership: scale = 0.55
             case .durian: scale = 1.0
             case .theBomb: scale = 1.0
+            case .marauder: scale = MissionConfig.marauderSpawnScale
             default: scale = 1.35
             }
             spawnTank(
@@ -2305,10 +2333,16 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             mount.eulerAngles.x = CGFloat(-gunPitch)
         }
 
-        let maxSpeed = playerDriveSpeed
+        var maxSpeed = playerDriveSpeed
             + (boostTimer > 0 ? MissionConfig.tankBoostSpeedBonus : 0)
             + (isFlyingPill ? MissionConfig.flightPillSpeedBonus : 0)
             + (isCoffeeRushed ? MissionConfig.coffeeSpeedBonus : 0)
+        // Air W / WW — quicker horizontal cruise than ground driving.
+        if !onGround {
+            maxSpeed *= sprinting
+                ? MissionConfig.tankAirSprintMult
+                : MissionConfig.tankAirSpeedMult
+        }
         let forward = Math.forwardXZ(yaw: yaw)
         let right = SIMD3(forward.z, 0, -forward.x)
         var wish = forward * throttle - right * strafe
@@ -2319,7 +2353,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
 
         let wishVel = wish * maxSpeed
-        let rate: Float = wishLen > 0.01 ? 70 : 95
+        let rate: Float = wishLen > 0.01 ? (onGround ? 70 : 95) : 95
         velocityXZ = Math.approach(velocityXZ, wishVel, maxDelta: rate * dt)
         if length(velocityXZ) < 0.08, wishLen < 0.01 {
             velocityXZ = .zero
@@ -2565,6 +2599,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             units[i] = u
         }
         updateTheBombRams(dt: dt)
+        updateBaseRaids(dt: dt)
         tickSitRep(player: player)
         tickPowerAuraBanners(player: player)
     }
@@ -3300,17 +3335,37 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let bagBros = allied && (u.isBagBros || u.fruit == .bagBros)
         let scrapMothership = allied && (u.isScrapMothership || u.fruit == .mothership)
         let theBomb = allied && (u.isTheBomb || u.fruit == .theBomb)
+        // Bag Bros stay at the palace — not a field pack escort.
         let packEscort = berryEscort || raspberryBrigade || scrapLemon
-            || bagBros || scrapMothership || theBomb
-        // Scrap-yard craft share towers→base priority; peons read the wing order.
-        let scrapCraft = theBomb || bagBros || scrapMothership
-        let obeysWing = allied && !scrapCraft
-        // Rally every friendly hull on the banana (works mid-fight too).
-        let regrouping = allied && wingOrder == .regroup
+            || scrapMothership || theBomb
+        // Field scrap craft: towers→base priority. Bag Bros defend HQ instead.
+        let scrapCraft = theBomb || scrapMothership
+        // Bag Bros are palace furniture — never wing, never regroup, never escort.
+        let obeysWing = allied && !scrapCraft && !bagBros
+        let regrouping = allied && wingOrder == .regroup && !bagBros && !scrapCraft
+        // Pad peels are dead — only marauders may raid the Banana Palace.
+        // Every marauder is a moth to HQ (open-field spawn → waypoint → palace).
+        let raiding = !allied && u.fruit == .marauder
+        let combatRole = enemyCombatRole(for: u.fruit)
 
         // Pack escorts + non-durian zombies bodyguard the banana; home allies keep pad logic.
         // Zombied durians keep their own hunt home so they can fight without clinging.
-        if packEscort || (zombie && u.fruit != .durian) {
+        // Bag Bros lock to the palace. Marauders hop an open-field waypoint then commit.
+        if bagBros {
+            u.homeXZ = BaseBuilder.homeXZ
+        } else if raiding {
+            if let wp = u.marauderWaypoint {
+                let dWP = length(SIMD2(pos.x - wp.x, pos.z - wp.y))
+                if dWP > MissionConfig.marauderWaypointSlack {
+                    u.homeXZ = wp
+                } else {
+                    u.marauderWaypoint = nil
+                    u.homeXZ = BaseBuilder.homeXZ
+                }
+            } else {
+                u.homeXZ = BaseBuilder.homeXZ
+            }
+        } else if packEscort || (zombie && u.fruit != .durian) {
             u.homeXZ = SIMD2(player.x, player.z)
         }
 
@@ -3318,10 +3373,35 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var threatDist = distPlayer
         var hasHostile = false
         var scrapGoal: SIMD3<Float>?
-        if regrouping {
+        if raiding, u.fruit == .marauder {
+            // Dumb: easy to pull off the palace; otherwise spray the HQ.
+            if distPlayer < MissionConfig.marauderDistractRadius {
+                shootAt = player
+                threatDist = distPlayer
+                hasHostile = true
+                u.alerted = true
+            } else if homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive {
+                let rec = units[homeRecyclerIndex].node.simdPosition
+                shootAt = rec + SIMD3(0, 2, 0)
+                threatDist = length(SIMD2(rec.x - pos.x, rec.z - pos.z))
+                hasHostile = true
+                u.alerted = true
+            } else {
+                shootAt = player
+                hasHostile = true
+                u.alerted = true
+            }
+        } else if regrouping {
             // Drop the current fight and close on the banana.
+        } else if bagBros {
+            if let threat = nearestHomeDefenseTarget(near: pos) {
+                shootAt = threat
+                threatDist = length(SIMD2(threat.x - pos.x, threat.z - pos.z))
+                u.alerted = true
+                hasHostile = true
+            }
         } else if scrapCraft {
-            // Bag Bros / mothership / THE BOMB — towers first, then the base.
+            // Mothership / THE BOMB — towers first, then the base.
             if let threat = nearestScrapCraftTarget(near: pos, player: player) {
                 shootAt = threat
                 threatDist = length(SIMD2(threat.x - pos.x, threat.z - pos.z))
@@ -3364,6 +3444,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let engaged: Bool
         if regrouping {
             engaged = false
+        } else if raiding {
+            engaged = hasHostile
+        } else if bagBros {
+            engaged = hasHostile
         } else if obeysWing, wingOrder == .scavenge, scrapGoal != nil {
             engaged = false
         } else if zombie, u.fruit == .durian {
@@ -3375,15 +3459,29 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         } else if allied {
             engaged = hasHostile
         } else {
-            engaged = distPlayer < leash
-                && distHome < leash + 25
-                && distPlayerToHome < leash + 40
+            let pressLeash = combatRole == .press ? leash + 35 : leash
+            engaged = distPlayer < pressLeash
+                && distHome < pressLeash + 25
+                && distPlayerToHome < pressLeash + 40
         }
 
-        if !allied, isWrecked || distPlayer > MissionConfig.fireMax {
+        // Player wrapped around the pad — reform the line toward them.
+        let homeToPlayerXZ = SIMD2(player.x - home.x, player.z - home.z)
+        let homeToUnitXZ = SIMD2(pos.x - home.x, pos.z - home.z)
+        let homeToPlayerLen = length(homeToPlayerXZ)
+        let homeToUnitLen = length(homeToUnitXZ)
+        let onBackArc = !allied && !raiding && u.alerted && u.fruit != .durian
+            && homeToPlayerLen > 8 && homeToUnitLen > 8
+            && simd_dot(homeToPlayerXZ / homeToPlayerLen, homeToUnitXZ / homeToUnitLen) < 0.2
+
+        // Only marauders may dump shots into the Banana Palace.
+        // Pad garrison that chased the banana home must not siege HQ.
+        if !allied, (raiding || u.fruit == .marauder),
+           isWrecked || distPlayer > MissionConfig.fireMax
+        {
             if homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive {
                 let rec = units[homeRecyclerIndex].node.simdPosition
-                let dRec = length(SIMD2(pos.x - rec.x, pos.z - rec.z))
+                let dRec = length(SIMD2(rec.x - pos.x, rec.z - pos.z))
                 if dRec < 110 {
                     shootAt = rec + SIMD3(0, 2, 0)
                     threatDist = dRec
@@ -3394,6 +3492,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let aimTarget: SIMD3<Float>
         if regrouping {
             aimTarget = distPlayer > 12 ? player : (pos + SIMD3(toPlayer.z, 0, -toPlayer.x))
+        } else if bagBros {
+            let palace = BaseBuilder.homeXZ
+            if engaged {
+                aimTarget = shootAt
+            } else {
+                let dPalace = length(SIMD2(pos.x - palace.x, pos.z - palace.y))
+                if dPalace > 10 {
+                    aimTarget = SIMD3(palace.x, 0, palace.y)
+                } else {
+                    aimTarget = pos + SIMD3(pos.x - palace.x, 0, pos.z - palace.y)
+                }
+            }
         } else if obeysWing, wingOrder == .scavenge, let scrapGoal {
             aimTarget = scrapGoal
         } else if zombie || packEscort {
@@ -3423,12 +3533,16 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let isOrange = u.fruit == .orange
         let isMelon = u.fruit == .watermelon
         let isDurian = u.fruit == .durian
+        let isMarauder = u.fruit == .marauder
         let turnRate = MissionConfig.enemyTurnRate
             * (u.alerted || allied ? 1.25 : 0.9)
             * (isOrange ? MissionConfig.orangeTurnMult : 1)
             * (isMelon || isDurian ? 0.7 : 1)
+            * (isMarauder ? 0.55 : 1)
             * (theBomb ? 2.6 : 1)
             * (regrouping ? 2.4 : 1)
+            * (onBackArc ? 1.55 : 1)
+            * (!isMarauder && (raiding || combatRole == .press) ? 1.15 : 1)
 
         let hovers = u.role == .hover || u.fruit == .apple
         var cruise: Float
@@ -3445,15 +3559,20 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         } else {
             cruise = MissionConfig.cruiseSpeed
         }
+        if raiding || u.fruit == .marauder {
+            cruise *= MissionConfig.marauderCruiseMult
+        }
         if scrapMothership {
             let gap = max(0, distPlayer - 18)
             cruise = max(MissionConfig.mothershipCruiseSpeed, playerDriveSpeed + min(14, gap * 0.45))
         } else if theBomb {
             let gap = max(0, distPlayer - 16)
             cruise = max(MissionConfig.mothershipCruiseSpeed, playerDriveSpeed + min(12, gap * 0.4))
-        } else if allied {
+        } else if allied, !bagBros {
             let gap = max(0, distPlayer - 14)
             cruise = max(cruise, playerDriveSpeed + min(10, gap * 0.5))
+        } else if raiding || (!allied && combatRole == .press) {
+            cruise *= 1.12
         }
         if regrouping {
             cruise = max(cruise, playerDriveSpeed + 28)
@@ -3468,7 +3587,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let hull = Math.forwardXZ(yaw: u.heading)
         let right = SIMD3(hull.z, 0, -hull.x)
         var wish = SIMD3<Float>.zero
-        let rangeRef = allied ? threatDist : distPlayer
+        // Raiders close on the palace (or whoever they're shooting), not the banana's range.
+        let rangeRef = (allied || raiding) ? threatDist : distPlayer
 
         if regrouping {
             let rally: Float = 11
@@ -3561,6 +3681,24 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 u.hoverPhase += dt
                 wish += right * cruise * 0.2 * sin(u.hoverPhase * 0.5)
             }
+        } else if bagBros {
+            // Palace garrison — lock to the palace ring. Ignore the banana / wing entirely.
+            u.hoverPhase += dt
+            let palace = BaseBuilder.homeXZ
+            let ring = MissionConfig.bagBrosPatrolRadius
+            let slack = MissionConfig.bagBrosPatrolSlack
+            let toPalaceFlat = SIMD3(palace.x - pos.x, 0, palace.y - pos.z)
+            let palaceLen = length(toPalaceFlat)
+            let palaceDir = palaceLen > 0.01 ? toPalaceFlat / palaceLen : hull
+            if palaceLen > ring + slack {
+                wish = palaceDir * cruise * 1.35
+            } else if palaceLen < ring - slack {
+                wish = -palaceDir * cruise * 0.7
+            } else {
+                let tangent = SIMD3(palaceDir.z, 0, -palaceDir.x)
+                let slot = Float(index % 4)
+                wish = tangent * cruise * 0.55 * sin(u.hoverPhase * 0.7 + slot)
+            }
         } else if theBomb || scrapMothership {
             // Same loose slide as the mothership. THE BOMB flies lower and cuts through targets.
             u.hoverPhase += dt
@@ -3608,23 +3746,101 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     }
                 }
             }
+        } else if onBackArc {
+            // Swing around the pad toward the player's side instead of holding the old front.
+            u.hoverPhase += dt
+            let toHomeFlat = SIMD3(home.x - pos.x, 0, home.z - pos.z)
+            let homeLen = length(toHomeFlat)
+            let awayFromHome = homeLen > 0.01 ? -(toHomeFlat / homeLen) : hull
+            let toPlayerFlat = SIMD3(player.x - pos.x, 0, player.z - pos.z)
+            let pLen = length(toPlayerFlat)
+            let toPN = pLen > 0.01 ? toPlayerFlat / pLen : hull
+            let orbitDir = SIMD3(awayFromHome.z, 0, -awayFromHome.x)
+            let side = simd_dot(orbitDir, toPN) >= 0 ? orbitDir : -orbitDir
+            wish += side * cruise * 1.05
+            wish += toPN * cruise * 0.45
+            if distHome > 55 {
+                wish += (toHomeFlat / max(homeLen, 0.01)) * cruise * 0.35
+            }
         } else if engaged {
-            let holdMin: Float = allied ? 22 : (hovers ? 40 : (isOrange ? 36 : 42))
-            let holdMax: Float = allied ? 55 : (hovers ? 72 : (isOrange ? 82 : 78))
+            // Marauders orbit and spray — never a tight press.
+            let role: EnemyCombatRole
+            if allied {
+                role = .press
+            } else if isMarauder {
+                role = .circle
+            } else if raiding {
+                role = .press
+            } else {
+                role = combatRole
+            }
+            let holdMin: Float
+            let holdMax: Float
+            if allied {
+                holdMin = 22
+                holdMax = 55
+            } else if isMarauder {
+                holdMin = 48
+                holdMax = 95
+            } else if raiding || role == .press {
+                holdMin = hovers ? 28 : (isOrange ? 26 : 30)
+                holdMax = hovers ? 58 : (isOrange ? 62 : 58)
+            } else if role == .circle {
+                holdMin = hovers ? 36 : 40
+                holdMax = hovers ? 78 : 88
+            } else {
+                holdMin = hovers ? 40 : (isOrange ? 36 : 42)
+                holdMax = hovers ? 72 : (isOrange ? 82 : 78)
+            }
             if rangeRef < holdMin {
                 wish -= hull * cruise
             } else if rangeRef > holdMax {
-                wish += hull * cruise * (allied ? 1.35 : 1)
+                let push: Float = allied
+                    ? 1.35
+                    : (isMarauder ? 0.85 : ((raiding || role == .press) ? 1.45 : 1))
+                wish += hull * cruise * push
             } else {
                 u.hoverPhase += dt
-                let weaveRate: Float = isOrange ? 1.15 : 0.35
-                let strafe: Float = isOrange
-                    ? cruise * 0.28 * MissionConfig.orangeStrafeMult
-                    : cruise * (allied ? 0.08 : 0.28)
-                let circle = sin(u.hoverPhase * weaveRate)
+                let weaveRate: Float
+                let strafe: Float
+                let forwardDrift: Float
+                if allied {
+                    weaveRate = 0.35
+                    strafe = cruise * 0.08
+                    forwardDrift = 0.08
+                } else if isMarauder {
+                    // Waste time circling the palace like confused scrap.
+                    weaveRate = 1.35
+                    strafe = cruise * 0.72
+                    forwardDrift = 0.04
+                } else if role == .circle {
+                    weaveRate = isOrange ? 1.15 : 0.95
+                    strafe = cruise * (isOrange ? 0.32 * MissionConfig.orangeStrafeMult : 0.42)
+                    forwardDrift = 0.1
+                } else if role == .press {
+                    weaveRate = isOrange ? 1.15 : 0.55
+                    strafe = cruise * (isOrange ? 0.28 * MissionConfig.orangeStrafeMult : 0.22)
+                    forwardDrift = isOrange ? 0.28 : 0.32
+                } else {
+                    weaveRate = isOrange ? 1.15 : 0.35
+                    strafe = isOrange
+                        ? cruise * 0.28 * MissionConfig.orangeStrafeMult
+                        : cruise * 0.28
+                    forwardDrift = isOrange ? 0.18 : 0.12
+                }
+                // Circle units bias strafe toward the player's approach side.
+                var circle = sin(u.hoverPhase * weaveRate)
+                if !allied, role == .circle {
+                    let approach = SIMD3(player.x - home.x, 0, player.z - home.z)
+                    let aLen = length(approach)
+                    if aLen > 0.01 {
+                        let side = simd_dot(right, approach / aLen)
+                        circle = side >= 0 ? abs(circle) : -abs(circle)
+                    }
+                }
                 let juke = isOrange ? cos(u.hoverPhase * 0.55) * 0.35 : 0
                 wish += right * strafe * (circle + juke)
-                wish += hull * cruise * (allied ? 0.08 : (isOrange ? 0.18 : 0.12))
+                wish += hull * cruise * forwardDrift
             }
         } else if allied {
             if distPlayer > 22 {
@@ -3635,17 +3851,34 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             wish += hull * cruise * 0.85
         }
 
+        // Hard fence: pad fruit stays off the palace grounds.
+        if !allied, !raiding, u.fruit != .marauder, homeRecyclerIndex >= 0 {
+            let palace = units[homeRecyclerIndex].node.simdPosition
+            let toPalace = SIMD2(palace.x - pos.x, palace.z - pos.z)
+            let dPalace = length(toPalace)
+            let exclusion = MissionConfig.padPalaceExclusionRadius
+            if dPalace < exclusion, dPalace > 0.01 {
+                let away = SIMD3(-toPalace.x / dPalace, 0, -toPalace.y / dPalace)
+                let push = (exclusion - dPalace) / exclusion
+                wish = away * cruise * (1.1 + push)
+            }
+        }
+
         let wishXZ = SIMD2(wish.x, wish.z)
         let accel: Float = regrouping
             ? 22
             : (theBomb || scrapMothership)
             ? MissionConfig.mothershipAccel
-            : (allied ? 8 : (isOrange ? MissionConfig.orangeAccel : 3.4))
+            : (allied ? 8 : (isMarauder
+                ? MissionConfig.marauderAccel
+                : (isOrange ? MissionConfig.orangeAccel : 3.4)))
         u.moveVel += (wishXZ - u.moveVel) * min(1, dt * accel)
         if length(wishXZ) < 0.5 {
-            u.moveVel *= max(0, 1 - dt * (isOrange ? 3.2 : 4.5))
+            u.moveVel *= max(0, 1 - dt * (isOrange ? 3.2 : (isMarauder ? 2.4 : 4.5)))
         }
-        let speedCap = allied ? cruise : cruise * (isOrange ? 1.28 : 1.15)
+        let speedCap = allied
+            ? cruise
+            : cruise * (isMarauder ? 1.35 : (isOrange ? 1.28 : 1.15))
         let speed = length(u.moveVel)
         if speed > speedCap {
             u.moveVel *= speedCap / speed
@@ -3653,6 +3886,25 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         next.x = pos.x + u.moveVel.x * dt
         next.z = pos.z + u.moveVel.y * dt
+
+        // Clamp pad garrison outside the palace exclusion bubble.
+        if !allied, !raiding, u.fruit != .marauder, homeRecyclerIndex >= 0 {
+            let palace = units[homeRecyclerIndex].node.simdPosition
+            var fromPalace = SIMD2(next.x - palace.x, next.z - palace.z)
+            let dPalace = length(fromPalace)
+            let exclusion = MissionConfig.padPalaceExclusionRadius
+            if dPalace < exclusion, dPalace > 0.01 {
+                fromPalace = (fromPalace / dPalace) * exclusion
+                next.x = palace.x + fromPalace.x
+                next.z = palace.z + fromPalace.y
+                let nn = fromPalace / exclusion
+                let vn = u.moveVel.x * nn.x + u.moveVel.y * nn.y
+                if vn < 0 {
+                    u.moveVel.x -= nn.x * vn
+                    u.moveVel.y -= nn.y * vn
+                }
+            }
+        }
 
         let selfFoot = driveFootprints.indices.contains(index) ? driveFootprints[index] : unitBodyRadius(u)
         for j in units.indices where j != index && units[j].alive {
@@ -3792,6 +4044,26 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         next.x = Math.clamp(next.x, -half, half)
         next.z = Math.clamp(next.z, -half, half)
 
+        // Hard leash — Bag Bros cannot leave the palace ring no matter what.
+        if bagBros {
+            let palace = BaseBuilder.homeXZ
+            let maxR = MissionConfig.bagBrosPatrolRadius + MissionConfig.bagBrosPatrolSlack + 6
+            let dx = next.x - palace.x
+            let dz = next.z - palace.y
+            let d = hypot(dx, dz)
+            if d > maxR, d > 0.01 {
+                let s = maxR / d
+                next.x = palace.x + dx * s
+                next.z = palace.y + dz * s
+                let radial = SIMD2(dx / d, dz / d)
+                let outward = u.moveVel.x * radial.x + u.moveVel.y * radial.y
+                if outward > 0 {
+                    u.moveVel.x -= radial.x * outward
+                    u.moveVel.y -= radial.y * outward
+                }
+            }
+        }
+
         let fwd = Math.forwardXZ(yaw: u.heading)
         let spd = length(u.moveVel)
         if isOrange {
@@ -3813,6 +4085,31 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 terrainPitch + shakePitch,
                 u.heading,
                 terrainRoll + shakeRoll
+            )
+        } else if isMarauder {
+            // Lopey scrap hop — eased bounce so it lands soft, springs up quick.
+            u.hoverPhase += dt * (MissionConfig.marauderBounceRate + spd * 0.35)
+            let raw = 0.5 + 0.5 * sin(u.hoverPhase)
+            // Smoothstep ease-in-out on the hop envelope.
+            let eased = raw * raw * (3 - 2 * raw)
+            let speedBlend = min(1, spd / 8)
+            let bounce = eased * MissionConfig.marauderBounceAmp * u.baseScale * (0.35 + 0.65 * speedBlend)
+            let bobPitch = sin(u.hoverPhase) * 0.08 * speedBlend
+            let bobRoll = cos(u.hoverPhase * 0.85) * 0.06 * speedBlend
+            let sampleDist: Float = 2.2 * u.baseScale
+            let right = SIMD3(fwd.z, 0, -fwd.x)
+            let yF = sampler.height(x: next.x + fwd.x * sampleDist, z: next.z + fwd.z * sampleDist)
+            let yB = sampler.height(x: next.x - fwd.x * sampleDist, z: next.z - fwd.z * sampleDist)
+            let yR = sampler.height(x: next.x + right.x * sampleDist, z: next.z + right.z * sampleDist)
+            let yL = sampler.height(x: next.x - right.x * sampleDist, z: next.z - right.z * sampleDist)
+            let terrainPitch = atan2(yF - yB, sampleDist * 2) * 0.55
+            let terrainRoll = atan2(yL - yR, sampleDist * 2) * 0.55
+            next.y = groundY + bounce
+            u.node.simdPosition = next
+            u.node.eulerAngles = SCNVector3(
+                terrainPitch + bobPitch,
+                u.heading,
+                terrainRoll + bobRoll
             )
         } else if scrapMothership {
             applyScrapMothershipPose(&u, at: next)
@@ -3919,8 +4216,28 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 if fruitAura { seedDmg *= MissionConfig.powerAuraFruitDamageMult }
                 spawnMelonSeedBurst(origin: origin, dir: shotFwd, damage: seedDmg, fromPlayer: friendlyShot)
             } else {
-                let baseCool: Float = packEscort ? 0.4 : (zombie ? 0.4 : (allied ? 0.45 : (u.isSuper ? 1.05 : 1.45)))
-                u.fireCool = max(0.32, baseCool - menace * 0.12)
+                let marauderGun = !allied && u.fruit == .marauder
+                let bagBrosOnMarauder = bagBros && nearestMarauderIndex(
+                    near: shootAt,
+                    radius: 36
+                ) != nil
+                let baseCool: Float
+                if bagBrosOnMarauder {
+                    baseCool = MissionConfig.bagBrosMarauderFireCool
+                } else if packEscort || bagBros {
+                    baseCool = 0.4
+                } else if zombie {
+                    baseCool = 0.4
+                } else if allied {
+                    baseCool = 0.45
+                } else if marauderGun {
+                    baseCool = MissionConfig.marauderFireCool
+                } else if u.isSuper {
+                    baseCool = 0.92
+                } else {
+                    baseCool = 1.25
+                }
+                u.fireCool = max(0.22, baseCool - (marauderGun || bagBrosOnMarauder ? 0 : menace * 0.12))
                     * (fruitAura ? MissionConfig.powerAuraFruitFireMult : 1)
                 let shotFwd = Math.forwardXZ(yaw: u.heading)
                 let origin: SIMD3<Float>
@@ -3955,6 +4272,19 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                         aimDir = normalize(shotFwd * 0.75 + aimDir * 0.25 + SIMD3(0, 0.1, 0))
                     }
                 }
+                if marauderGun {
+                    // Sloppy yaw — bolts wander wide of the palace / banana.
+                    let scatter = Float.random(
+                        in: -MissionConfig.marauderAimScatter ... MissionConfig.marauderAimScatter
+                    )
+                    let c = cos(scatter)
+                    let s = sin(scatter)
+                    aimDir = normalize(SIMD3(
+                        aimDir.x * c + aimDir.z * s,
+                        aimDir.y + Float.random(in: -0.12 ... 0.18),
+                        -aimDir.x * s + aimDir.z * c
+                    ))
+                }
                 if berryEscort {
                     spawnHotBerryBolt(origin: origin, dir: aimDir)
                 } else if raspberryBrigade {
@@ -3978,10 +4308,15 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     )
                 } else {
                     // Enemy bolts and zombied fruit keep their original shot look.
-                    let boltDmg = MissionConfig.boltDamage
+                    var boltDmg = MissionConfig.boltDamage
                         * (fruitAura ? MissionConfig.powerAuraFruitDamageMult : 1)
+                    if marauderGun {
+                        boltDmg *= MissionConfig.marauderDamageMult
+                    }
                     let boltColor: NSColor
-                    if isOrange {
+                    if marauderGun {
+                        boltColor = NSColor(calibratedRed: 0.85, green: 0.42, blue: 0.12, alpha: 1)
+                    } else if isOrange {
                         boltColor = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.12, alpha: 1)
                     } else if hovers {
                         boltColor = NSColor(calibratedRed: 0.95, green: 0.45, blue: 0.35, alpha: 1)
@@ -3993,7 +4328,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     spawnBolt(
                         origin: origin,
                         dir: aimDir,
-                        speed: (isOrange ? 44 : (u.isSuper ? 48 : 38)) + menace * 3,
+                        speed: marauderGun
+                            ? 28
+                            : ((isOrange ? 44 : (u.isSuper ? 48 : 38)) + menace * 3),
                         life: 3.6,
                         fromPlayer: friendlyShot,
                         color: boltColor,
@@ -4109,12 +4446,266 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         shake = max(shake, 0.08)
     }
 
-    /// Scrap-yard craft (Bag Bros / mothership / THE BOMB): towers first, then the base.
+    /// Field scrap craft (mothership / THE BOMB): towers first, then the base.
     private func nearestScrapCraftTarget(near origin: SIMD3<Float>, player: SIMD3<Float>) -> SIMD3<Float>? {
         nearestWingTarget(near: origin, radius: 160, order: .towers)
             ?? nearestWingTarget(near: player, radius: 140, order: .towers)
             ?? nearestWingTarget(near: origin, radius: 160, order: .base)
             ?? nearestWingTarget(near: player, radius: 140, order: .base)
+    }
+
+    /// Hostiles inside the Banana Palace defense bubble — marauders first.
+    /// Bag Bros stay on the patrol ring; this only picks who to shoot.
+    private func nearestHomeDefenseTarget(near origin: SIMD3<Float>) -> SIMD3<Float>? {
+        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else { return nil }
+        let home = units[homeRecyclerIndex].node.simdPosition
+        let r = MissionConfig.homeDefenseEngageRadius
+        var bestMarauder: (SIMD3<Float>, Float)?
+        var bestOther: (SIMD3<Float>, Float)?
+        for u in units where u.alive && u.faction == .enemy {
+            guard u.role == .tank || u.role == .hover || u.role == .tower else { continue }
+            let p = unitHitCenter(u)
+            let dHome = length(SIMD2(p.x - home.x, p.z - home.z))
+            guard dHome < r else { continue }
+            let d = length(SIMD2(p.x - origin.x, p.z - origin.z))
+            if u.fruit == .marauder {
+                if bestMarauder == nil || d < bestMarauder!.1 {
+                    bestMarauder = (p, d)
+                }
+            } else if bestOther == nil || d < bestOther!.1 {
+                bestOther = (p, d)
+            }
+        }
+        return bestMarauder?.0 ?? bestOther?.0
+    }
+
+    private func nearestMarauderIndex(near origin: SIMD3<Float>, radius: Float) -> Int? {
+        var best: (Int, Float)?
+        for i in units.indices where units[i].alive && units[i].fruit == .marauder {
+            let p = units[i].node.simdPosition
+            let d = length(SIMD2(p.x - origin.x, p.z - origin.z))
+            guard d < radius else { continue }
+            if best == nil || d < best!.1 {
+                best = (i, d)
+            }
+        }
+        return best?.0
+    }
+
+    private enum EnemyCombatRole {
+        case press
+        case circle
+        case hold
+    }
+
+    private func enemyCombatRole(for fruit: FruitKind?) -> EnemyCombatRole {
+        switch fruit {
+        case .orange, .banana: .press
+        case .apple, .grape, .strawberry, .raspberry, .pear, .marauder: .circle
+        default: .hold
+        }
+    }
+
+    private func liveMarauderCount() -> Int {
+        units.filter { $0.alive && $0.faction == .enemy && $0.fruit == .marauder }.count
+    }
+
+    private func maraudersRemainingInQuota() -> Int {
+        max(0, MissionConfig.marauderLevelQuota - maraudersSpawnedThisLevel)
+    }
+
+    private func canSpawnMarauder() -> Bool {
+        maraudersRemainingInQuota() > 0
+            && liveMarauderCount() < MissionConfig.marauderConcurrentCap
+    }
+
+    /// Wave moths → wipe → reset timer → next wave until level quota (30).
+    private func updateBaseRaids(dt: Float) {
+        tickMarauderAttackBanner(dt: dt)
+        noteMarauderWaveWipeIfNeeded()
+
+        raidCheckCool -= dt
+        guard raidCheckCool <= 0 else { return }
+
+        guard missionState == .playing else {
+            raidCheckCool = MissionConfig.marauderWaveResetInterval
+            return
+        }
+        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else {
+            raidCheckCool = MissionConfig.marauderWaveResetInterval
+            return
+        }
+        guard maraudersRemainingInQuota() > 0 else {
+            raidCheckCool = 9999
+            return
+        }
+        // Wait for the current wave to die before resetting another.
+        guard liveMarauderCount() == 0 else {
+            raidCheckCool = 1.2
+            return
+        }
+
+        let spawned = spawnMarauderWave()
+        if spawned > 0 {
+            marauderWaveHadLife = true
+            bannerOverlay = spawned == 1 ? "MARAUDER INBOUND" : "MARAUDER WAVE"
+            bannerTimer = 2.0
+            // Don't arm the next wave until this one is wiped (`noteMarauderWaveWipeIfNeeded`).
+            raidCheckCool = 9999
+        } else {
+            raidCheckCool = MissionConfig.marauderWaveResetInterval
+        }
+    }
+
+    /// After the last marauder in a wave dies, arm the reset cooldown.
+    private func noteMarauderWaveWipeIfNeeded() {
+        guard marauderWaveHadLife, liveMarauderCount() == 0 else { return }
+        marauderWaveHadLife = false
+        if maraudersRemainingInQuota() > 0 {
+            raidCheckCool = MissionConfig.marauderWaveResetInterval
+            bannerOverlay = "MARAUDERS DESTROYED"
+            bannerTimer = 1.8
+        } else {
+            raidCheckCool = 9999
+            bannerOverlay = "MARAUDER THREAT CLEAR"
+            bannerTimer = 2.4
+        }
+    }
+
+    @discardableResult
+    private func spawnMarauderWave() -> Int {
+        let player = playerFocusPosition
+        let want = min(
+            MissionConfig.marauderWaveSize,
+            maraudersRemainingInQuota(),
+            MissionConfig.marauderConcurrentCap - liveMarauderCount()
+        )
+        guard want > 0 else { return 0 }
+        var spawned = 0
+        for _ in 0..<want {
+            if spawnRaidingMarauder(avoiding: player) {
+                spawned += 1
+            }
+        }
+        return spawned
+    }
+
+    private func finishMarauderSpawn(waypoint: SIMD2<Float>) {
+        let i = units.count - 1
+        guard units.indices.contains(i), units[i].fruit == .marauder else { return }
+        units[i].isRaiding = true
+        units[i].marauderWaypoint = waypoint
+        units[i].homeXZ = waypoint
+        units[i].alerted = true
+        let hp = MissionConfig.marauderHP
+        units[i].health = hp
+        units[i].maxHealth = hp
+        units[i].isSuper = false
+        maraudersSpawnedThisLevel += 1
+    }
+
+    /// True if `xz` is clear of enemy assault pads (marauders roam the open planet).
+    private func marauderSpotClearOfPads(_ xz: SIMD2<Float>) -> Bool {
+        let clear = MissionConfig.marauderPadClearRadius
+        for pad in AssaultPad.allCases {
+            if length(xz - pad.xz) < clear { return false }
+        }
+        // Also stay clear of Banana Palace spawn disk.
+        if length(xz - BaseBuilder.homeXZ) < MissionConfig.marauderRoamerMinHomeDist {
+            return false
+        }
+        return true
+    }
+
+    @discardableResult
+    private func spawnRaidingMarauder(avoiding player: SIMD3<Float>) -> Bool {
+        guard canSpawnMarauder() else { return false }
+        guard let spot = marauderSpawnXZ(avoiding: player) else { return false }
+        let waypoint = marauderRoamWaypoint(from: spot, toward: BaseBuilder.homeXZ)
+        let before = units.count
+        spawnTank(
+            kind: .marauder,
+            faction: .enemy,
+            at: spot,
+            home: waypoint,
+            scale: MissionConfig.marauderSpawnScale,
+            menace: 0
+        )
+        guard units.count > before else { return false }
+        finishMarauderSpawn(waypoint: waypoint)
+        return true
+    }
+
+    /// Siren only when a marauder is actually on the palace approach — not at spawn.
+    private func tickMarauderAttackBanner(dt: Float) {
+        marauderAlertCool = max(0, marauderAlertCool - dt)
+        guard marauderAlertCool <= 0 else { return }
+        guard missionState == .playing else { return }
+        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else { return }
+        let home = units[homeRecyclerIndex].node.simdPosition
+        let r = MissionConfig.marauderAlertRadius
+        let onApproach = units.contains { u in
+            guard u.alive, u.faction == .enemy, u.fruit == .marauder else { return false }
+            let p = u.node.simdPosition
+            return length(SIMD2(p.x - home.x, p.z - home.z)) < r
+        }
+        guard onApproach else { return }
+        bannerOverlay = "BASE UNDER ATTACK"
+        bannerTimer = 2.4
+        shake = max(shake, 0.25)
+        marauderAlertCool = MissionConfig.marauderAlertCooldown
+    }
+
+    /// Spawn in an annulus around the palace, clear of the player and enemy pads.
+    private func marauderSpawnXZ(avoiding player: SIMD3<Float>) -> SIMD2<Float>? {
+        let home = BaseBuilder.homeXZ
+        let half = worldSize * 0.5 - 40
+        for _ in 0..<24 {
+            let ang = Float.random(in: 0 ... (.pi * 2))
+            let dist = Float.random(
+                in: MissionConfig.marauderSpawnDistMin ... MissionConfig.marauderSpawnDistMax
+            )
+            var spot = SIMD2(home.x + cos(ang) * dist, home.y + sin(ang) * dist)
+            spot.x = Math.clamp(spot.x, -half, half)
+            spot.y = Math.clamp(spot.y, -half, half)
+            let dPlayer = length(SIMD2(spot.x - player.x, spot.y - player.z))
+            if dPlayer > 160, marauderSpotClearOfPads(spot) {
+                return spot
+            }
+        }
+        for _ in 0..<12 {
+            let ang = Float.random(in: 0 ... (.pi * 2))
+            let dist = MissionConfig.marauderSpawnDistMax
+            var spot = SIMD2(home.x + cos(ang) * dist, home.y + sin(ang) * dist)
+            spot.x = Math.clamp(spot.x, -half, half)
+            spot.y = Math.clamp(spot.y, -half, half)
+            if marauderSpotClearOfPads(spot) { return spot }
+        }
+        return nil
+    }
+
+    /// Short lateral offset so they don't bee-line in a perfect spoke.
+    private func marauderRoamWaypoint(from spawn: SIMD2<Float>, toward home: SIMD2<Float>) -> SIMD2<Float> {
+        let mid = spawn * 0.35 + home * 0.65
+        var perp = SIMD2(-(home.y - spawn.y), home.x - spawn.x)
+        let pLen = length(perp)
+        if pLen > 0.01 {
+            perp /= pLen
+        } else {
+            perp = SIMD2(1, 0)
+        }
+        let half = worldSize * 0.5 - 40
+        for _ in 0..<10 {
+            let offset = Float.random(in: -90 ... 90)
+            var wp = mid + perp * offset
+            wp.x = Math.clamp(wp.x, -half, half)
+            wp.y = Math.clamp(wp.y, -half, half)
+            if marauderSpotClearOfPads(wp) { return wp }
+        }
+        var wp = mid
+        wp.x = Math.clamp(wp.x, -half, half)
+        wp.y = Math.clamp(wp.y, -half, half)
+        return wp
     }
 
     private func setWalkerGait(_ speed: Float) {
@@ -4536,9 +5127,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                             spawnHitSpark(at: a)
                         }
                     } else {
-                        let dmg = projectiles[pi].damage > 0
+                        var dmg = projectiles[pi].damage > 0
                             ? projectiles[pi].damage
                             : MissionConfig.bananaShotDamage
+                        // Bag Bros chrome is built to shred marauder scrap.
+                        if projectiles[pi].kind == .metalCube, units[ui].fruit == .marauder {
+                            dmg *= MissionConfig.bagBrosMarauderDamageMult
+                        }
                         damageUnit(ui, amount: dmg, at: a)
                         if projectiles[pi].kind == .jamBall {
                             spawnJamSplat(at: a)
@@ -4638,7 +5233,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func unitHitCenter(_ u: UnitState) -> SIMD3<Float> {
-        if u.isTheBomb {
+        // Bag Bros–scale scrap (marauder / bomb) — aim at the real mesh, not a tiny pad-tank nub.
+        if u.isTheBomb || u.fruit == .marauder {
             return meshHitCenter(u.node)
         }
         let s = max(1, u.baseScale)
@@ -4657,8 +5253,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func unitHitRadius(_ u: UnitState, grenade: Bool) -> Float {
-        if u.isTheBomb {
-            let r = unitBodyRadius(u) * 0.9
+        if u.isTheBomb || u.fruit == .marauder {
+            let r = unitBodyRadius(u) * (u.fruit == .marauder ? 0.95 : 0.9)
             return grenade ? r * 1.15 : r
         }
         let s = max(1, u.baseScale)
@@ -4679,7 +5275,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     /// Solid footprint for driving collision (larger than gun hit spheres).
     private func unitBodyRadius(_ u: UnitState) -> Float {
-        if u.isBagBros || u.isScrapMothership || u.isTheBomb {
+        if u.isBagBros || u.isScrapMothership || u.isTheBomb || u.fruit == .marauder {
             let (minB, maxB) = u.node.boundingBox
             let sx = max(0.01, Float(u.node.scale.x))
             let dx = Float(maxB.x - minB.x) * sx
@@ -4687,6 +5283,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             let meshR = 0.42 * max(dx, dz)
             if u.isScrapMothership { return max(3.8, meshR) }
             if u.isTheBomb { return max(3.2, meshR) }
+            if u.fruit == .marauder { return max(2.8, meshR) }
             return max(2.4, meshR)
         }
         let s = max(1, u.baseScale)
@@ -4730,7 +5327,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         case .recycler, .tower:
             return unitBodyRadius(u)
         case .hover, .tank:
-            if u.isBagBros || u.isScrapMothership || u.isTheBomb {
+            if u.isBagBros || u.isScrapMothership || u.isTheBomb || u.fruit == .marauder {
                 return unitBodyRadius(u)
             }
             let (minB, maxB) = u.node.boundingBox
@@ -4745,12 +5342,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func unitBodyHeight(_ u: UnitState) -> Float {
-        if u.isBagBros || u.isScrapMothership || u.isTheBomb {
+        if u.isBagBros || u.isScrapMothership || u.isTheBomb || u.fruit == .marauder {
             let (minB, maxB) = u.node.boundingBox
             let sy = max(0.01, Float(u.node.scale.y))
             let h = Float(maxB.y - minB.y) * sy
             if u.isScrapMothership { return max(4.5, h * 0.9) }
             if u.isTheBomb { return max(2.0, h * 0.85) }
+            if u.fruit == .marauder { return max(2.4, h * 0.9) }
             return max(2.2, h * 0.9)
         }
         let s = max(1, u.baseScale)
@@ -4936,6 +5534,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let role = units[ui].role
         let fruit = units[ui].fruit
         let wasTheBomb = units[ui].isTheBomb
+        let wasMarauder = fruit == .marauder && units[ui].faction == .enemy
         units[ui].node.isHidden = true
 
         switch role {
@@ -4951,6 +5550,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     spawnExplosion(at: origin, radius: 3.6 * units[ui].baseScale)
                 }
                 dropScrap(at: origin, value: units[ui].isSuper ? 40 : 25, count: units[ui].isSuper ? 5 : 3)
+                if wasMarauder {
+                    // Wave wipe / single kill → reset arm happens in `noteMarauderWaveWipeIfNeeded`.
+                    noteMarauderWaveWipeIfNeeded()
+                }
                 if units[ui].faction == .enemy {
                     hostilesAlive = max(0, hostilesAlive - 1)
                 } else {
@@ -5379,28 +5982,30 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     private func spawnBagBrosAlly() {
-        let player = tank.simdPosition
-        let fwd = Math.forwardXZ(yaw: yaw)
-        let right = SIMD3(fwd.z, 0, -fwd.x)
-        let xz = SIMD2(
-            player.x + fwd.x * 14 + right.x * -6,
-            player.z + fwd.z * 14 + right.z * -6
-        )
+        let home = BaseBuilder.homeXZ
+        let live = units.filter { $0.alive && $0.isBagBros }.count
+        let angle = Float(live) * (Float.pi * 2 / max(1, Float(ScrapCraftKind.bagBros.liveCap)))
+        let ring = MissionConfig.bagBrosPatrolRadius
+        // Always drop on the palace ring — never beside the banana in the field.
+        let xz = SIMD2(home.x + cos(angle) * ring, home.y + sin(angle) * ring)
         let before = units.count
         spawnTank(
             kind: .bagBros,
             faction: .friendly,
             at: xz,
-            home: SIMD2(player.x, player.z),
+            home: home,
             scale: MissionConfig.bagBrosSpawnScale,
             menace: 0
         )
         if units.count > before {
             units[units.count - 1].isBagBros = true
             units[units.count - 1].alerted = true
-            units[units.count - 1].heading = yaw
-            units[units.count - 1].displayName = ScrapCraftKind.bagBros.displayName
+            units[units.count - 1].heading = atan2(home.x - xz.x, home.y - xz.y)
+            units[units.count - 1].displayName = ScrapCraftKind.bagBros.unitDisplayName
+            units[units.count - 1].homeXZ = home
         }
+        bannerOverlay = "DEFENDING HQ"
+        bannerTimer = 1.6
     }
 
     private func spawnTheBombAlly() {
@@ -10248,7 +10853,11 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 // Large disco / rosechrome meshes need a wide lock window.
                 maxD = u.towerWeapon == .discoBall ? 22 : 14
             default:
-                maxD = 5 * max(1, u.baseScale)
+                if u.fruit == .marauder {
+                    maxD = max(12, meshHitRadius(u.node) * 0.85)
+                } else {
+                    maxD = 5 * max(1, u.baseScale)
+                }
             }
             if d < maxD, best == nil || d < best!.d {
                 best = (i, d)

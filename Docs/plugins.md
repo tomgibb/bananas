@@ -49,7 +49,7 @@ BananaScope is a dual-engine visualizer: **Metal** demoscene effects (plasma, fi
 
 Banana Blaster is a SceneKit Battlezone-98 Instant Action toy: drive the Meshy banana tank, assault the enemy recycler across foggy terrain, chase or cockpit camera (`plugin.bananablaster.*`).
 
-BananaVista is a tiny postcard toy: cycle a floor (pool, checker, slab, sand, mirror, void), drop primitives + banana, drag to move, Look/Turn/Sun trackballs, Matte/Shiny/Glass/Metal, Save PNG at 16:9 or square (`plugin.bananavista.*`).
+BananaVista is a tiny postcard toy: ClassicUI shelf + left rail, floor popup (pool, checker, slab, sand, mirror, void), drop primitives + banana, drag to move, Look/Turn/Sun trackballs (special controls for later art), Size slider, 256-color CLUT picker, Matte/Shiny/Glass/Metal, Save PNG at 16:9 or square (`plugin.bananavista.*`).
 
 BananaBrowse is the HTML browser window (BananaBoat package).
 

@@ -1,10 +1,12 @@
 import AppKit
+import ClassicUI
 import SceneKit
 import simd
 
 protocol VistaStageViewDelegate: AnyObject {
     func stageDidSelect(id: UUID?)
     func stageDidUpdate(_ object: VistaObject)
+    func stageDidUpdateFloor(offsetX: Float, offsetZ: Float, yaw: Float)
 }
 
 private final class VistaSCNView: SCNView {
@@ -14,9 +16,14 @@ private final class VistaSCNView: SCNView {
     }
 }
 
-/// Shaded stage: drag shapes to move, empty drag ignored (camera via Look trackball).
+/// Shaded stage: drag shapes to move; drag the floor to slide/spin the ground.
 final class VistaStageView: NSView {
     weak var delegate: VistaStageViewDelegate?
+
+    /// Artboard aspect; SCNView letterboxes inside this view.
+    var artboardFormat: VistaArtboardFormat = .widescreen {
+        didSet { needsLayout = true }
+    }
 
     private let scnView = VistaSCNView()
     private let scene = SCNScene()
@@ -29,6 +36,10 @@ final class VistaStageView: NSView {
     private var objectsByID: [UUID: VistaObject] = [:]
     private var selectedID: UUID?
     private var currentFloor: VistaFloorKind = .pool
+    private var currentFloorStyle: VistaFloorStyle?
+    private var floorOffsetX: Float = 0
+    private var floorOffsetZ: Float = 0
+    private var floorYaw: Float = 0
 
     private var orbitYaw: Float = 0.55
     private var orbitPitch: Float = 0.38
@@ -37,13 +48,14 @@ final class VistaStageView: NSView {
     private var dragID: UUID?
     private var dragStart: VistaObject?
     private var dragHit: SIMD3<Float>?
+    private var draggingFloor = false
+    private var floorDragStartOffset = SIMD2<Float>(0, 0)
+    private var floorDragHit: SIMD3<Float>?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.backgroundColor = VistaChrome.stageMatte.cgColor
-        layer?.borderColor = NSColor(calibratedWhite: 0.25, alpha: 1).cgColor
-        layer?.borderWidth = 1
+        layer?.backgroundColor = ClassicColors.standard.shadow.cgColor
         setup()
     }
 
@@ -55,7 +67,7 @@ final class VistaStageView: NSView {
     private func setup() {
         scnView.translatesAutoresizingMaskIntoConstraints = false
         scnView.scene = scene
-        scnView.backgroundColor = NSColor(calibratedRed: 0.55, green: 0.58, blue: 0.68, alpha: 1)
+        scnView.backgroundColor = NSColor(calibratedRed: 0.12, green: 0.1, blue: 0.18, alpha: 1)
         scnView.allowsCameraControl = false
         scnView.autoenablesDefaultLighting = false
         scnView.antialiasingMode = .multisampling4X
@@ -63,13 +75,10 @@ final class VistaStageView: NSView {
             self?.orbitDistance = max(4, min(22, (self?.orbitDistance ?? 9) - Float(e.scrollingDeltaY) * 0.05))
             self?.updateCamera()
         }
+        scnView.wantsLayer = true
+        scnView.layer?.borderColor = ClassicColors.standard.windowBorder.cgColor
+        scnView.layer?.borderWidth = 1
         addSubview(scnView)
-        NSLayoutConstraint.activate([
-            scnView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scnView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scnView.topAnchor.constraint(equalTo: topAnchor),
-            scnView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
 
         scene.rootNode.addChildNode(world)
         world.addChildNode(objectsRoot)
@@ -95,7 +104,20 @@ final class VistaStageView: NSView {
         ambient.light?.color = NSColor(calibratedRed: 0.55, green: 0.6, blue: 0.75, alpha: 1)
         world.addChildNode(ambient)
 
-        rebuildFloor(.pool)
+        let bootStyle = VistaFloorStyle(
+            seed: 1,
+            colorA: VistaPalette.nsColor(at: 200),
+            colorB: VistaPalette.nsColor(at: 40)
+        )
+        rebuildFloor(.neonGrid, style: bootStyle)
+        applyAtmosphere(
+            sky: VistaSkyGenerator.image(
+                kind: .neonHorizon,
+                recipe: VistaSkyRecipe.random(seed: 1),
+                accentA: bootStyle.colorA,
+                accentB: bootStyle.colorB
+            )
+        )
         updateCamera()
         applySun(yaw: 0.7, pitch: 0.85)
 
@@ -105,13 +127,59 @@ final class VistaStageView: NSView {
         scnView.addGestureRecognizer(pan)
     }
 
+    override func layout() {
+        super.layout()
+        layoutArtboard()
+    }
+
+    private func layoutArtboard() {
+        let inset: CGFloat = 8
+        let available = bounds.insetBy(dx: inset, dy: inset)
+        guard available.width > 2, available.height > 2 else {
+            scnView.frame = .zero
+            return
+        }
+        let aspect = artboardFormat.aspectWidthOverHeight
+        var width = available.width
+        var height = width / aspect
+        if height > available.height {
+            height = available.height
+            width = height * aspect
+        }
+        scnView.frame = NSRect(
+            x: available.midX - width * 0.5,
+            y: available.midY - height * 0.5,
+            width: width,
+            height: height
+        ).integral
+    }
+
     func apply(document: VistaDocument) {
+        artboardFormat = document.format
         selectedID = document.selectedID
         objectsByID = Dictionary(uniqueKeysWithValues: document.objects.map { ($0.id, $0) })
-        if document.floor != currentFloor {
-            rebuildFloor(document.floor)
+        let floorStyle = VistaFloorStyle(
+            seed: document.floorSeed,
+            colorA: VistaPalette.nsColor(at: document.colorA),
+            colorB: VistaPalette.nsColor(at: document.colorB)
+        )
+        if document.floor != currentFloor || floorStyle != currentFloorStyle {
+            rebuildFloor(document.floor, style: floorStyle)
         }
+        floorOffsetX = document.floorOffsetX
+        floorOffsetZ = document.floorOffsetZ
+        floorYaw = document.floorYaw
+        applyFloorTransform()
+        let skyImage = VistaSkyGenerator.image(
+            kind: document.sky,
+            recipe: document.skyRecipe,
+            accentA: floorStyle.colorA,
+            accentB: floorStyle.colorB
+        )
+        applyAtmosphere(sky: skyImage)
+        FloorBuilder.applySkyReflection(to: floorNode, sky: skyImage)
         applySun(yaw: document.sunYaw, pitch: document.sunPitch)
+        needsLayout = true
 
         let surviving = Set(document.objects.map(\.id))
         for (id, node) in nodeByID where !surviving.contains(id) {
@@ -126,10 +194,70 @@ final class VistaStageView: NSView {
             }
             applyTransform(object, to: node)
             applyMaterial(object, to: node)
-            node.geometry?.firstMaterial?.emission.contents = object.id == selectedID
-                ? NSColor(calibratedWhite: 0.12, alpha: 1)
-                : NSColor.black
+            applySelectionGlow(object.id == selectedID, to: node)
         }
+    }
+
+    /// Live floor slide/spin without rebuilding materials.
+    func applyFloorLive(offsetX: Float, offsetZ: Float, yaw: Float) {
+        floorOffsetX = offsetX
+        floorOffsetZ = offsetZ
+        floorYaw = yaw
+        applyFloorTransform()
+    }
+
+    /// Live object transform without rebuilding the whole stage.
+    func applyObjectLive(_ object: VistaObject) {
+        objectsByID[object.id] = object
+        guard let node = nodeByID[object.id] else { return }
+        applyTransform(object, to: node)
+        applySelectionGlow(object.id == selectedID, to: node)
+    }
+
+    private func applySelectionGlow(_ selected: Bool, to node: SCNNode) {
+        // Never tint the mesh pink — glow is a shell / halo around it.
+        node.enumerateHierarchy { child, _ in
+            guard child.name != "selectHalo", let m = child.geometry?.firstMaterial else { return }
+            m.multiply.contents = NSColor.white
+        }
+        node.childNode(withName: "selectHalo", recursively: false)?.removeFromParentNode()
+        guard selected else { return }
+
+        let mat = SCNMaterial()
+        mat.lightingModel = .constant
+        mat.diffuse.contents = NSColor(calibratedRed: 1.0, green: 0.45, blue: 0.78, alpha: 1)
+        mat.transparency = 0.38
+        mat.writesToDepthBuffer = false
+        mat.isDoubleSided = true
+        mat.cullMode = .front
+
+        if let source = node.geometry {
+            let haloGeo = source.copy() as? SCNGeometry ?? source
+            haloGeo.materials = [mat]
+            let halo = SCNNode(geometry: haloGeo)
+            halo.name = "selectHalo"
+            halo.scale = SCNVector3(1.1, 1.1, 1.1)
+            halo.renderingOrder = -10
+            node.insertChildNode(halo, at: 0)
+            return
+        }
+
+        // Hierarchical mesh (banana USDZ) — soft bounding box halo.
+        let (minB, maxB) = node.boundingBox
+        let sx = max(0.2, maxB.x - minB.x) * 1.18
+        let sy = max(0.2, maxB.y - minB.y) * 1.18
+        let sz = max(0.2, maxB.z - minB.z) * 1.18
+        let box = SCNBox(width: CGFloat(sx), height: CGFloat(sy), length: CGFloat(sz), chamferRadius: 0.08)
+        box.materials = [mat]
+        let halo = SCNNode(geometry: box)
+        halo.name = "selectHalo"
+        halo.position = SCNVector3(
+            (minB.x + maxB.x) * 0.5,
+            (minB.y + maxB.y) * 0.5,
+            (minB.z + maxB.z) * 0.5
+        )
+        halo.renderingOrder = -10
+        node.insertChildNode(halo, at: 0)
     }
 
     func nudgeLook(dx: CGFloat, dy: CGFloat) {
@@ -146,12 +274,31 @@ final class VistaStageView: NSView {
         return image
     }
 
-    private func rebuildFloor(_ kind: VistaFloorKind) {
+    private func rebuildFloor(_ kind: VistaFloorKind, style: VistaFloorStyle) {
         floorNode?.removeFromParentNode()
-        let floor = FloorBuilder.makeFloor(kind: kind)
+        let floor = FloorBuilder.makeFloor(kind: kind, style: style)
         world.addChildNode(floor)
         floorNode = floor
         currentFloor = kind
+        currentFloorStyle = style
+        applyFloorTransform()
+    }
+
+    private func applyFloorTransform() {
+        floorNode?.position = SCNVector3(floorOffsetX, 0, floorOffsetZ)
+        floorNode?.eulerAngles = SCNVector3(0, floorYaw, 0)
+    }
+
+    func nudgeOrbitDistance(_ delta: Float) {
+        orbitDistance = max(4, min(22, orbitDistance + delta))
+        updateCamera()
+    }
+
+    private func applyAtmosphere(sky: NSImage) {
+        scene.background.contents = sky
+        scene.lightingEnvironment.contents = sky
+        scene.lightingEnvironment.intensity = 1.55
+        scnView.backgroundColor = .black
     }
 
     private func applySun(yaw: Float, pitch: Float) {
@@ -193,51 +340,83 @@ final class VistaStageView: NSView {
     }
 
     private func applyMaterial(_ object: VistaObject, to node: SCNNode) {
-        guard let m = node.geometry?.firstMaterial else { return }
         let color = VistaPalette.nsColor(at: object.colorIndex)
-        m.diffuse.contents = color
-        m.isDoubleSided = object.kind == .banana
-        switch object.material {
-        case .matte:
-            m.lightingModel = .lambert
-            m.shininess = 0.05
-            m.specular.contents = NSColor.black
-            m.transparency = 1
-            m.metalness.contents = 0
-            m.roughness.contents = 1
-        case .shiny:
-            m.lightingModel = .blinn
-            m.shininess = 0.85
-            m.specular.contents = NSColor.white
-            m.transparency = 1
-            m.metalness.contents = 0
-            m.roughness.contents = 0.25
-        case .glass:
-            m.lightingModel = .blinn
-            m.shininess = 0.95
-            m.specular.contents = NSColor.white
-            m.transparency = 0.45
-            m.fresnelExponent = 1.4
-            m.metalness.contents = 0
-            m.roughness.contents = 0.05
-        case .metal:
-            m.lightingModel = .physicallyBased
-            m.metalness.contents = 0.95
-            m.roughness.contents = 0.2
-            m.shininess = 1
-            m.specular.contents = NSColor.white
-            m.transparency = 1
+        let applyOne: (SCNMaterial) -> Void = { m in
+            m.diffuse.contents = color
+            m.emission.contents = NSColor.black
+            m.emission.intensity = 1
+            m.multiply.contents = NSColor.white
+            m.isDoubleSided = object.kind == .banana
+            switch object.material {
+            case .matte:
+                m.lightingModel = .lambert
+                m.shininess = 0.05
+                m.specular.contents = NSColor.black
+                m.transparency = 1
+                m.metalness.contents = 0
+                m.roughness.contents = 1
+            case .shiny:
+                m.lightingModel = .blinn
+                m.shininess = 0.85
+                m.specular.contents = NSColor.white
+                m.transparency = 1
+                m.metalness.contents = 0
+                m.roughness.contents = 0.25
+            case .glass:
+                m.lightingModel = .blinn
+                m.shininess = 0.95
+                m.specular.contents = NSColor.white
+                m.transparency = 0.45
+                m.fresnelExponent = 1.4
+                m.metalness.contents = 0
+                m.roughness.contents = 0.05
+            case .metal:
+                m.lightingModel = .physicallyBased
+                m.metalness.contents = 0.95
+                m.roughness.contents = 0.2
+                m.shininess = 1
+                m.specular.contents = NSColor.white
+                m.transparency = 1
+            }
+        }
+        if let m = node.geometry?.firstMaterial {
+            applyOne(m)
+        }
+        node.enumerateChildNodes { child, _ in
+            guard child.name != "selectHalo" else { return }
+            child.geometry?.materials.forEach(applyOne)
         }
     }
 
     private func hitObjectID(at point: NSPoint) -> UUID? {
         let hits = scnView.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue])
-        guard let name = hits.first?.node.name,
-              name != "ground",
-              name != "floorRoot",
-              let id = UUID(uuidString: name)
-        else { return nil }
-        return id
+        guard var node = hits.first?.node else { return nil }
+        while true {
+            if let name = node.name,
+               name != "ground",
+               name != "floorRoot",
+               name != "banana",
+               name != "bananaCurve",
+               name != "selectHalo",
+               let id = UUID(uuidString: name)
+            {
+                return id
+            }
+            guard let parent = node.parent else { return nil }
+            node = parent
+        }
+    }
+
+    private func hitFloor(at point: NSPoint) -> Bool {
+        let hits = scnView.hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
+        for hit in hits {
+            var node: SCNNode? = hit.node
+            while let current = node {
+                if current.name == "floorRoot" || current.name == "ground" { return true }
+                node = current.parent
+            }
+        }
+        return false
     }
 
     private func groundHit(at point: NSPoint, planeY: Float) -> SIMD3<Float>? {
@@ -260,15 +439,30 @@ final class VistaStageView: NSView {
         let point = g.location(in: scnView)
         switch g.state {
         case .began:
-            guard let id = hitObjectID(at: point), let object = objectsByID[id] else {
-                dragID = nil
+            draggingFloor = false
+            if let id = hitObjectID(at: point), let object = objectsByID[id] {
+                dragID = id
+                dragStart = object
+                dragHit = groundHit(at: point, planeY: object.position.y)
+                delegate?.stageDidSelect(id: id)
                 return
             }
-            dragID = id
-            dragStart = object
-            dragHit = groundHit(at: point, planeY: object.position.y)
-            delegate?.stageDidSelect(id: id)
+            dragID = nil
+            guard hitFloor(at: point), let hit = groundHit(at: point, planeY: 0) else { return }
+            draggingFloor = true
+            floorDragStartOffset = SIMD2(floorOffsetX, floorOffsetZ)
+            floorDragHit = hit
+            delegate?.stageDidSelect(id: nil)
         case .changed:
+            if draggingFloor {
+                guard let start = floorDragHit, let now = groundHit(at: point, planeY: 0) else { return }
+                let delta = now - start
+                floorOffsetX = floorDragStartOffset.x + delta.x
+                floorOffsetZ = floorDragStartOffset.y + delta.z
+                applyFloorTransform()
+                delegate?.stageDidUpdateFloor(offsetX: floorOffsetX, offsetZ: floorOffsetZ, yaw: floorYaw)
+                return
+            }
             guard let id = dragID, let original = dragStart, let start = dragHit,
                   let now = groundHit(at: point, planeY: original.position.y)
             else { return }
@@ -286,6 +480,8 @@ final class VistaStageView: NSView {
             dragID = nil
             dragStart = nil
             dragHit = nil
+            draggingFloor = false
+            floorDragHit = nil
         }
     }
 }

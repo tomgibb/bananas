@@ -19,6 +19,9 @@ let package = Package(
         .target(
             name: "BananaVista",
             dependencies: ["AppPlugins", "ChatCore", "ClassicUI"],
+            resources: [
+                .process("Resources"),
+            ],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ]

@@ -4,7 +4,7 @@ import simd
 
 enum FruitKind: CaseIterable {
     case apple, orange, pear, strawberry, raspberry, lemon, watermelon, banana, grape,
-         bagBros, mothership, durian, theBomb
+         bagBros, mothership, durian, theBomb, marauder
 
     var isHeavy: Bool {
         self == .watermelon || self == .grape || self == .mothership || self == .durian
@@ -25,6 +25,7 @@ enum FruitKind: CaseIterable {
         case .mothership: NSColor(calibratedRed: 0.75, green: 0.2, blue: 0.55, alpha: 1)
         case .durian: NSColor(calibratedRed: 0.55, green: 0.58, blue: 0.22, alpha: 1)
         case .theBomb: NSColor(calibratedRed: 0.93, green: 0.91, blue: 0.84, alpha: 1)
+        case .marauder: NSColor(calibratedRed: 0.42, green: 0.32, blue: 0.22, alpha: 1)
         }
     }
 
@@ -43,6 +44,7 @@ enum FruitKind: CaseIterable {
         case .mothership: NSColor(calibratedRed: 0.9, green: 0.45, blue: 0.7, alpha: 1)
         case .durian: NSColor(calibratedRed: 0.95, green: 0.82, blue: 0.35, alpha: 1)
         case .theBomb: NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.12, alpha: 1)
+        case .marauder: NSColor(calibratedRed: 0.72, green: 0.28, blue: 0.12, alpha: 1)
         }
     }
 
@@ -58,6 +60,7 @@ enum FruitKind: CaseIterable {
         case .mothership: NSColor(calibratedRed: 0.95, green: 0.85, blue: 0.2, alpha: 1)
         case .durian: NSColor(calibratedRed: 0.35, green: 0.32, blue: 0.18, alpha: 1)
         case .theBomb: NSColor(calibratedRed: 0.15, green: 0.15, blue: 0.16, alpha: 1)
+        case .marauder: NSColor(calibratedRed: 0.85, green: 0.35, blue: 0.08, alpha: 1)
         default: NSColor(calibratedWhite: 0.18, alpha: 1)
         }
     }
@@ -75,6 +78,9 @@ enum FruitTankBuilder {
             return imported
         }
         if kind == .theBomb, let imported = EnemyModelLoader.loadFruit(kind) {
+            return imported
+        }
+        if kind == .marauder, let imported = EnemyModelLoader.loadFruit(kind) {
             return imported
         }
         if kind == .mothership, let imported = EnemyModelLoader.loadBase() {
@@ -96,6 +102,9 @@ enum FruitTankBuilder {
         }
         if kind == .theBomb {
             return makeArmored(.theBomb, menace: 0)
+        }
+        if kind == .marauder {
+            return makeArmored(.marauder, menace: max(menace, 2))
         }
         if kind == .mothership {
             return makeArmored(.grape, menace: 2)

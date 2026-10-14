@@ -5,28 +5,27 @@ import ClassicUI
 import Foundation
 
 public final class BananaVistaController: NSViewController, PluginContentControlling, VistaStageViewDelegate {
-    static let defaultContentSize = NSSize(width: 920, height: 640)
-    static let minContentSize = NSSize(width: 760, height: 520)
+    static let defaultContentSize = NSSize(width: 960, height: 680)
+    static let minContentSize = NSSize(width: 800, height: 560)
 
     private var appearance: Appearance
     private let defaults: PluginDefaults
     private var document: VistaDocument
 
-    private let chassis = NSView()
-    private let shelf = NSView()
-    private let leftRail = NSView()
-    private let stageHost = NSView()
     private let stage = VistaStageView()
-    private var stageW: NSLayoutConstraint?
-    private var stageH: NSLayoutConstraint?
+    private let stageHost = NSView()
 
-    private var floorLabel: NSTextField?
-    private var materialButtons: [VistaMaterialKind: VistaMetalButton] = [:]
-    private var formatButtons: [VistaArtboardFormat: VistaMetalButton] = [:]
-    private var swatchButtons: [NSButton] = []
-    private var turnBall: VistaTrackball?
-    private var lookBall: VistaTrackball?
-    private var sunBall: VistaTrackball?
+    private var floorPopup: ClassicPopupButton?
+    private var skyPopup: ClassicPopupButton?
+    private var formatPopup: ClassicPopupButton?
+    private var materialPopup: ClassicPopupButton?
+    private var sizeSlider: ClassicSlider?
+    private var sizeLabel: ClassicLabel?
+    private var clutView: VistaCLUTView?
+    private var previewView: NSImageView?
+    private var vibeAButton: NSButton?
+    private var vibeBButton: NSButton?
+    private var updatingControls = false
 
     public init(appearance: Appearance, defaults: PluginDefaults) {
         self.appearance = appearance
@@ -52,240 +51,339 @@ public final class BananaVistaController: NSViewController, PluginContentControl
 
     public func applyAppearance(_ appearance: Appearance) {
         self.appearance = appearance
+        view.subviews.forEach { $0.removeFromSuperview() }
+        build()
+        refresh()
     }
 
     private func build() {
-        view.wantsLayer = true
-        view.layer?.backgroundColor = VistaChrome.chassis.cgColor
+        ClassicLayout.paintWindowBackground(view)
 
-        chassis.translatesAutoresizingMaskIntoConstraints = false
-        chassis.wantsLayer = true
-        chassis.layer?.backgroundColor = VistaChrome.chassis.cgColor
-        view.addSubview(chassis)
-
-        shelf.translatesAutoresizingMaskIntoConstraints = false
-        shelf.wantsLayer = true
-        shelf.layer?.backgroundColor = VistaChrome.ledge.cgColor
-        chassis.addSubview(shelf)
-
-        leftRail.translatesAutoresizingMaskIntoConstraints = false
-        leftRail.wantsLayer = true
-        leftRail.layer?.backgroundColor = VistaChrome.well.cgColor
-        chassis.addSubview(leftRail)
+        let shelf = makeShelf()
+        let left = makeLeftRail()
 
         stageHost.translatesAutoresizingMaskIntoConstraints = false
         stageHost.wantsLayer = true
-        stageHost.layer?.backgroundColor = VistaChrome.chassis.cgColor
-        chassis.addSubview(stageHost)
+        stageHost.layer?.backgroundColor = ClassicColors.standard.windowBackground.cgColor
+        view.addSubview(stageHost)
 
         stage.translatesAutoresizingMaskIntoConstraints = false
         stage.delegate = self
         stageHost.addSubview(stage)
 
-        let w = stage.widthAnchor.constraint(equalToConstant: 640)
-        let h = stage.heightAnchor.constraint(equalToConstant: 360)
-        stageW = w
-        stageH = h
-
         NSLayoutConstraint.activate([
-            chassis.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            chassis.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            chassis.topAnchor.constraint(equalTo: view.topAnchor),
-            chassis.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            shelf.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            shelf.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            shelf.topAnchor.constraint(equalTo: view.topAnchor),
+            shelf.heightAnchor.constraint(equalToConstant: 40),
 
-            shelf.leadingAnchor.constraint(equalTo: chassis.leadingAnchor),
-            shelf.trailingAnchor.constraint(equalTo: chassis.trailingAnchor),
-            shelf.topAnchor.constraint(equalTo: chassis.topAnchor),
-            shelf.heightAnchor.constraint(equalToConstant: 52),
+            left.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            left.topAnchor.constraint(equalTo: shelf.bottomAnchor),
+            left.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            left.widthAnchor.constraint(equalToConstant: 196),
 
-            leftRail.leadingAnchor.constraint(equalTo: chassis.leadingAnchor),
-            leftRail.topAnchor.constraint(equalTo: shelf.bottomAnchor),
-            leftRail.bottomAnchor.constraint(equalTo: chassis.bottomAnchor),
-            leftRail.widthAnchor.constraint(equalToConstant: 120),
-
-            stageHost.leadingAnchor.constraint(equalTo: leftRail.trailingAnchor),
-            stageHost.trailingAnchor.constraint(equalTo: chassis.trailingAnchor),
+            stageHost.leadingAnchor.constraint(equalTo: left.trailingAnchor),
+            stageHost.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             stageHost.topAnchor.constraint(equalTo: shelf.bottomAnchor),
-            stageHost.bottomAnchor.constraint(equalTo: chassis.bottomAnchor),
+            stageHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            stage.centerXAnchor.constraint(equalTo: stageHost.centerXAnchor),
-            stage.centerYAnchor.constraint(equalTo: stageHost.centerYAnchor),
-            w, h,
+            stage.leadingAnchor.constraint(equalTo: stageHost.leadingAnchor),
+            stage.trailingAnchor.constraint(equalTo: stageHost.trailingAnchor),
+            stage.topAnchor.constraint(equalTo: stageHost.topAnchor),
+            stage.bottomAnchor.constraint(equalTo: stageHost.bottomAnchor),
         ])
-
-        buildShelf()
-        buildLeftRail()
     }
 
-    private func buildShelf() {
+    private func makeShelf() -> NSView {
+        let bar = NSView()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.wantsLayer = true
+        bar.layer?.backgroundColor = ClassicColors.standard.windowBackground.cgColor
+        view.addSubview(bar)
+
         let stack = NSStackView()
         stack.orientation = .horizontal
         stack.spacing = 6
         stack.alignment = .centerY
         stack.translatesAutoresizingMaskIntoConstraints = false
-        shelf.addSubview(stack)
+        bar.addSubview(stack)
 
-        stack.addArrangedSubview(caption("Create", light: true))
+        stack.addArrangedSubview(ClassicLayout.label("Create"))
 
         for kind in VistaPrimitiveKind.allCases {
-            let b = VistaMetalButton()
-            b.title = kind.shortLabel
-            b.toolTip = kind.rawValue.capitalized
-            b.tag = VistaPrimitiveKind.allCases.firstIndex(of: kind) ?? 0
-            b.target = self
-            b.action = #selector(addShape(_:))
-            stack.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalToConstant: 40).isActive = true
-            b.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            let button = VistaShapeButton()
+            button.kind = kind
+            button.toolTip = kind.rawValue.capitalized
+            button.tag = VistaPrimitiveKind.allCases.firstIndex(of: kind) ?? 0
+            button.target = self
+            button.action = #selector(addShape(_:))
+            stack.addArrangedSubview(button)
         }
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         stack.addArrangedSubview(spacer)
 
-        let floorBtn = VistaMetalButton()
-        floorBtn.title = "Floor"
-        floorBtn.target = self
-        floorBtn.action = #selector(cycleFloor)
-        stack.addArrangedSubview(floorBtn)
-        floorBtn.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        floorBtn.heightAnchor.constraint(equalToConstant: 28).isActive = true
-
-        let floorName = caption("Pool", light: true)
-        floorLabel = floorName
-        stack.addArrangedSubview(floorName)
-
-        for format in [VistaArtboardFormat.widescreen, .square] {
-            let b = VistaMetalButton()
-            b.title = format.title
-            b.tag = format == .widescreen ? 0 : 1
-            b.target = self
-            b.action = #selector(formatClicked(_:))
-            formatButtons[format] = b
-            stack.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            b.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        let floor = ClassicPopupButton()
+        floor.isCompact = true
+        floor.items = VistaFloorKind.allCases.enumerated().map {
+            ClassicPopupItem(title: $0.element.title, tag: $0.offset)
         }
+        floor.target = self
+        floor.action = #selector(floorChanged(_:))
+        floorPopup = floor
+        stack.addArrangedSubview(floor)
+        floor.widthAnchor.constraint(equalToConstant: 88).isActive = true
 
-        let toss = VistaMetalButton()
-        toss.title = "Toss"
+        let sky = ClassicPopupButton()
+        sky.isCompact = true
+        sky.items = VistaSkyKind.allCases.enumerated().map {
+            ClassicPopupItem(title: $0.element.title, tag: $0.offset)
+        }
+        sky.target = self
+        sky.action = #selector(skyChanged(_:))
+        skyPopup = sky
+        stack.addArrangedSubview(sky)
+        sky.widthAnchor.constraint(equalToConstant: 88).isActive = true
+
+        let roll = ClassicButton(title: "Roll")
+        roll.toolTip = "Shuffle floor, sky, colors recipe, and sun — new postcard vibe"
+        roll.target = self
+        roll.action = #selector(rollEverything)
+        stack.addArrangedSubview(roll)
+
+        let format = ClassicPopupButton()
+        format.isCompact = true
+        format.items = [
+            ClassicPopupItem(title: VistaArtboardFormat.widescreen.title, tag: 0),
+            ClassicPopupItem(title: VistaArtboardFormat.square.title, tag: 1),
+        ]
+        format.target = self
+        format.action = #selector(formatChanged(_:))
+        formatPopup = format
+        stack.addArrangedSubview(format)
+        format.widthAnchor.constraint(equalToConstant: 64).isActive = true
+
+        let toss = ClassicButton(title: "Toss")
         toss.target = self
         toss.action = #selector(tossSelected)
         stack.addArrangedSubview(toss)
-        toss.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        toss.heightAnchor.constraint(equalToConstant: 28).isActive = true
 
-        let save = VistaMetalButton()
-        save.title = "Save"
+        let save = ClassicButton(title: "Save")
         save.target = self
         save.action = #selector(savePNG)
         stack.addArrangedSubview(save)
-        save.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        save.heightAnchor.constraint(equalToConstant: 28).isActive = true
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: shelf.leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: shelf.trailingAnchor, constant: -10),
-            stack.centerYAnchor.constraint(equalTo: shelf.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -8),
+            stack.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
         ])
+        return bar
     }
 
-    private func buildLeftRail() {
+    private func makeLeftRail() -> NSView {
+        let rail = NSView()
+        rail.translatesAutoresizingMaskIntoConstraints = false
+        rail.wantsLayer = true
+        rail.layer?.backgroundColor = ClassicColors.standard.windowBackground.cgColor
+        view.addSubview(rail)
+
         let stack = NSStackView()
         stack.orientation = .vertical
-        stack.spacing = 10
         stack.alignment = .centerX
+        stack.spacing = 6
         stack.translatesAutoresizingMaskIntoConstraints = false
-        leftRail.addSubview(stack)
+        rail.addSubview(stack)
 
-        stack.addArrangedSubview(caption("Look", light: false))
+        // Live thumb (Bryce preview well) + shape shelf (Bryce nano-create)
+        let preview = NSImageView()
+        preview.imageScaling = .scaleProportionallyUpOrDown
+        preview.wantsLayer = true
+        preview.layer?.backgroundColor = NSColor.black.cgColor
+        preview.layer?.borderWidth = 1
+        preview.layer?.borderColor = ClassicColors.standard.windowBorder.cgColor
+        preview.toolTip = "Live stage preview"
+        previewView = preview
+        stack.addArrangedSubview(preview)
+        preview.widthAnchor.constraint(equalToConstant: 168).isActive = true
+        preview.heightAnchor.constraint(equalToConstant: 72).isActive = true
+
+        let nano = NSGridView()
+        nano.rowSpacing = 2
+        nano.columnSpacing = 2
+        nano.xPlacement = .fill
+        nano.yPlacement = .fill
+        let kinds = VistaPrimitiveKind.allCases
+        var row: [NSView] = []
+        for (i, kind) in kinds.enumerated() {
+            let button = VistaShapeButton()
+            button.kind = kind
+            button.toolTip = kind.rawValue.capitalized
+            button.tag = i
+            button.target = self
+            button.action = #selector(addShape(_:))
+            row.append(button)
+            if row.count == 4 || i == kinds.count - 1 {
+                while row.count < 4 {
+                    let pad = NSView()
+                    pad.setContentHuggingPriority(.defaultLow, for: .horizontal)
+                    row.append(pad)
+                }
+                nano.addRow(with: row)
+                row = []
+            }
+        }
+        stack.addArrangedSubview(nano)
+        nano.widthAnchor.constraint(equalToConstant: 168).isActive = true
+
+        let padXZ = VistaArrowPad()
+        padXZ.artName = "padXZ"
+        padXZ.caption = "Move"
+        padXZ.toolTip = "Move selection on the ground — or the floor if nothing is selected"
+        padXZ.onNudge = { [weak self] dx, dy in
+            // AppKit Y-up: pad up should move forward (−Z).
+            self?.nudgeTranslate(dx: dx, dz: -dy, live: true)
+        }
+        padXZ.onEnd = { [weak self] in self?.commitLiveEdits() }
+        stack.addArrangedSubview(padXZ)
+
+        let padY = VistaArrowPad()
+        padY.artName = "padY"
+        padY.caption = "Height"
+        padY.toolTip = "Raise / lower selection"
+        padY.onNudge = { [weak self] _, dy in
+            self?.nudgeHeight(dy: dy, live: true)
+        }
+        padY.onEnd = { [weak self] in self?.commitLiveEdits() }
+        stack.addArrangedSubview(padY)
+
+        let padRot = VistaArrowPad()
+        padRot.artName = "padRotate"
+        padRot.caption = "Spin"
+        padRot.toolTip = "Yaw selection — or spin the floor if nothing is selected"
+        padRot.onNudge = { [weak self] dx, _ in
+            self?.nudgeSpin(dx: dx, live: true)
+        }
+        padRot.onEnd = { [weak self] in self?.commitLiveEdits() }
+        stack.addArrangedSubview(padRot)
+
         let look = VistaTrackball()
-        look.caption = "Look"
+        look.role = .look
         look.onChange = { [weak self] dx, dy in
             self?.stage.nudgeLook(dx: dx, dy: dy)
         }
-        lookBall = look
         stack.addArrangedSubview(look)
-        look.widthAnchor.constraint(equalToConstant: 72).isActive = true
-        look.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        look.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        look.heightAnchor.constraint(equalToConstant: 134).isActive = true
 
-        stack.addArrangedSubview(caption("Turn", light: false))
-        let turn = VistaTrackball()
-        turn.caption = "Turn"
-        turn.onChange = { [weak self] dx, dy in
-            self?.nudgeTurn(dx: dx, dy: dy)
-        }
-        turnBall = turn
-        stack.addArrangedSubview(turn)
-        turn.widthAnchor.constraint(equalToConstant: 72).isActive = true
-        turn.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        let spheres = NSStackView()
+        spheres.orientation = .horizontal
+        spheres.spacing = 4
+        spheres.alignment = .centerY
 
-        stack.addArrangedSubview(caption("Sun", light: false))
-        let sun = VistaTrackball()
-        sun.caption = "Sun"
-        sun.onChange = { [weak self] dx, dy in
-            self?.nudgeSun(dx: dx, dy: dy)
-        }
-        sunBall = sun
-        stack.addArrangedSubview(sun)
-        sun.widthAnchor.constraint(equalToConstant: 72).isActive = true
-        sun.heightAnchor.constraint(equalToConstant: 88).isActive = true
-
-        stack.addArrangedSubview(caption("Shader", light: false))
-        for kind in VistaMaterialKind.allCases {
-            let b = VistaMetalButton()
-            b.title = kind.title
-            b.tag = VistaMaterialKind.allCases.firstIndex(of: kind) ?? 0
-            b.target = self
-            b.action = #selector(materialClicked(_:))
-            materialButtons[kind] = b
-            stack.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalToConstant: 88).isActive = true
-            b.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        func sphere(art: String, caption: String, drag: @escaping (CGFloat, CGFloat) -> Void) -> VistaArtHit {
+            let hit = VistaArtHit(
+                size: NSSize(width: 32, height: 32),
+                art: art,
+                fallback: "sphere",
+                caption: ""
+            )
+            hit.toolTip = caption
+            hit.onDrag = drag
+            hit.onEnd = { [weak self] in self?.commitLiveEdits() }
+            return hit
         }
 
-        stack.addArrangedSubview(caption("Color", light: false))
-        let swatches = NSStackView()
-        swatches.orientation = .vertical
-        swatches.spacing = 4
-        swatches.alignment = .centerX
-        for row in 0..<2 {
-            let rowStack = NSStackView()
-            rowStack.orientation = .horizontal
-            rowStack.spacing = 4
-            for col in 0..<4 {
-                let index = row * 4 + col
-                let b = NSButton(frame: .zero)
-                b.isBordered = false
-                b.wantsLayer = true
-                b.layer?.cornerRadius = 3
-                b.layer?.backgroundColor = VistaPalette.nsColor(at: index).cgColor
-                b.tag = index
-                b.target = self
-                b.action = #selector(swatchClicked(_:))
-                swatchButtons.append(b)
-                rowStack.addArrangedSubview(b)
-                b.widthAnchor.constraint(equalToConstant: 18).isActive = true
-                b.heightAnchor.constraint(equalToConstant: 18).isActive = true
-            }
-            swatches.addArrangedSubview(rowStack)
+        spheres.addArrangedSubview(sphere(art: "sphereTurn", caption: "Turn") { [weak self] dx, dy in
+            self?.nudgeTurn(dx: dx, dy: dy, live: true)
+        })
+        spheres.addArrangedSubview(sphere(art: "sphereSun", caption: "Sun") { [weak self] dx, dy in
+            self?.nudgeSun(dx: dx, dy: dy, live: true)
+        })
+        spheres.addArrangedSubview(sphere(art: "sphereSize", caption: "Size") { [weak self] dx, _ in
+            self?.nudgeSize(dx: dx, live: true)
+        })
+        spheres.addArrangedSubview(sphere(art: "sphereFloor", caption: "Floor spin") { [weak self] dx, _ in
+            self?.nudgeFloorYaw(dx: dx, live: true)
+        })
+        spheres.addArrangedSubview(sphere(art: "sphereZoom", caption: "Zoom") { [weak self] _, dy in
+            self?.stage.nudgeOrbitDistance(Float(dy) * -0.05)
+        })
+        stack.addArrangedSubview(spheres)
+
+        let material = ClassicPopupButton()
+        material.isCompact = true
+        material.items = VistaMaterialKind.allCases.enumerated().map {
+            ClassicPopupItem(title: $0.element.title, tag: $0.offset)
         }
-        stack.addArrangedSubview(swatches)
+        material.target = self
+        material.action = #selector(materialChanged(_:))
+        materialPopup = material
+        stack.addArrangedSubview(material)
+        material.widthAnchor.constraint(equalToConstant: 120).isActive = true
+
+        let sizeRow = NSStackView()
+        sizeRow.orientation = .horizontal
+        sizeRow.spacing = 6
+        sizeRow.alignment = .centerY
+        let slider = ClassicSlider()
+        slider.minValue = 0.2
+        slider.maxValue = 3
+        slider.doubleValue = 1
+        slider.target = self
+        slider.action = #selector(sizeChanged(_:))
+        sizeSlider = slider
+        let value = ClassicLabel("1.0")
+        sizeLabel = value
+        sizeRow.addArrangedSubview(slider)
+        sizeRow.addArrangedSubview(value)
+        stack.addArrangedSubview(sizeRow)
+        slider.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        value.widthAnchor.constraint(equalToConstant: 28).isActive = true
+
+        let vibeRow = NSStackView()
+        vibeRow.orientation = .horizontal
+        vibeRow.spacing = 6
+        vibeRow.alignment = .centerY
+        let vibeLabel = ClassicLayout.label("Vibe")
+        vibeRow.addArrangedSubview(vibeLabel)
+        let aBtn = NSButton(title: "A", target: self, action: #selector(pickVibeA))
+        aBtn.bezelStyle = .smallSquare
+        aBtn.toolTip = "CLUT paints sky/floor color A (when nothing selected)"
+        vibeAButton = aBtn
+        let bBtn = NSButton(title: "B", target: self, action: #selector(pickVibeB))
+        bBtn.bezelStyle = .smallSquare
+        bBtn.toolTip = "CLUT paints sky/floor color B (when nothing selected)"
+        vibeBButton = bBtn
+        vibeRow.addArrangedSubview(aBtn)
+        vibeRow.addArrangedSubview(bBtn)
+        aBtn.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        aBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        bBtn.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        bBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        stack.addArrangedSubview(vibeRow)
+
+        let clut = VistaCLUTView()
+        clut.onPick = { [weak self] index in
+            self?.paintColor(index)
+        }
+        clut.toolTip = "With a shape selected: paint it. With nothing selected: seed vibe A/B for sky + floor."
+        clutView = clut
+        stack.addArrangedSubview(clut)
+        clut.widthAnchor.constraint(equalToConstant: min(168, clut.intrinsicContentSize.width)).isActive = true
+        clut.heightAnchor.constraint(equalToConstant: clut.intrinsicContentSize.height).isActive = true
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: leftRail.topAnchor, constant: 10),
-            stack.centerXAnchor.constraint(equalTo: leftRail.centerXAnchor),
+            stack.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: rail.trailingAnchor, constant: -8),
+            stack.topAnchor.constraint(equalTo: rail.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: rail.bottomAnchor, constant: -8),
         ])
+        return rail
     }
 
-    private func caption(_ text: String, light: Bool) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = .systemFont(ofSize: 10, weight: .semibold)
-        label.textColor = light ? VistaChrome.lightLabel : VistaChrome.label
-        return label
-    }
-
-    // MARK: Actions
+    // MARK: - Actions
 
     @objc private func addShape(_ sender: NSButton) {
         let kinds = VistaPrimitiveKind.allCases
@@ -294,13 +392,62 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         persistAndRefresh()
     }
 
-    @objc private func cycleFloor() {
-        document.cycleFloor()
+    @objc private func floorChanged(_ sender: ClassicPopupButton) {
+        let kinds = VistaFloorKind.allCases
+        guard sender.selectedTag >= 0, sender.selectedTag < kinds.count else { return }
+        document.floor = kinds[sender.selectedTag]
         persistAndRefresh()
     }
 
-    @objc private func formatClicked(_ sender: NSButton) {
-        document.format = sender.tag == 0 ? .widescreen : .square
+    @objc private func skyChanged(_ sender: ClassicPopupButton) {
+        let kinds = VistaSkyKind.allCases
+        guard sender.selectedTag >= 0, sender.selectedTag < kinds.count else { return }
+        document.sky = kinds[sender.selectedTag]
+        persistAndRefresh()
+    }
+
+    @objc private func rollEverything() {
+        document.rollEverything()
+        persistAndRefresh()
+    }
+
+    @objc private func formatChanged(_ sender: ClassicPopupButton) {
+        document.format = sender.selectedTag == 0 ? .widescreen : .square
+        persistAndRefresh()
+    }
+
+    @objc private func materialChanged(_ sender: ClassicPopupButton) {
+        let kinds = VistaMaterialKind.allCases
+        guard sender.selectedTag >= 0, sender.selectedTag < kinds.count else { return }
+        document.updateSelected { $0.material = kinds[sender.selectedTag] }
+        persistAndRefresh()
+    }
+
+    @objc private func sizeChanged(_ sender: ClassicSlider) {
+        guard !updatingControls else { return }
+        document.updateSelected { $0.scale = Float(sender.doubleValue) }
+        sizeLabel?.stringValue = String(format: "%.1f", sender.doubleValue)
+        persistAndRefresh()
+    }
+
+    private func paintColor(_ index: Int) {
+        if document.selectedID != nil {
+            document.updateSelected { $0.colorIndex = index }
+        } else {
+            document.paintVibe(index)
+        }
+        persistAndRefresh()
+    }
+
+    @objc private func pickVibeA() {
+        document.vibeSlot = .a
+        document.selectedID = nil
+        persistAndRefresh()
+    }
+
+    @objc private func pickVibeB() {
+        document.vibeSlot = .b
+        document.selectedID = nil
         persistAndRefresh()
     }
 
@@ -309,32 +456,107 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         persistAndRefresh()
     }
 
-    @objc private func materialClicked(_ sender: NSButton) {
-        let kinds = VistaMaterialKind.allCases
-        guard sender.tag >= 0, sender.tag < kinds.count else { return }
-        let kind = kinds[sender.tag]
-        document.updateSelected { $0.material = kind }
-        persistAndRefresh()
-    }
-
-    @objc private func swatchClicked(_ sender: NSButton) {
-        let index = sender.tag
-        document.updateSelected { $0.colorIndex = index }
-        persistAndRefresh()
-    }
-
-    private func nudgeTurn(dx: CGFloat, dy: CGFloat) {
-        document.updateSelected { object in
-            object.rotationDegrees.y += Float(dx) * 0.8
-            object.rotationDegrees.x += Float(dy) * 0.8
+    private func nudgeTurn(dx: CGFloat, dy: CGFloat, live: Bool = false) {
+        if document.selectedID == nil {
+            document.nudgeFloor(dx: 0, dz: 0, dyaw: Float(dx) * 0.012)
+            pushFloorLive()
+        } else {
+            document.updateSelected { object in
+                object.rotationDegrees.y += Float(dx) * 0.55
+                object.rotationDegrees.x += Float(dy) * 0.55
+            }
+            pushSelectedLive()
         }
-        persistAndRefresh()
+        if !live { commitLiveEdits() }
     }
 
-    private func nudgeSun(dx: CGFloat, dy: CGFloat) {
-        document.sunYaw += Float(dx) * 0.015
-        document.sunPitch = max(0.2, min(1.4, document.sunPitch + Float(dy) * 0.015))
-        persistAndRefresh()
+    private func nudgeSun(dx: CGFloat, dy: CGFloat, live: Bool = false) {
+        document.sunYaw += Float(dx) * 0.012
+        document.sunPitch = max(0.2, min(1.4, document.sunPitch + Float(dy) * 0.012))
+        stage.apply(document: document)
+        if !live { commitLiveEdits() }
+    }
+
+    private func nudgeTranslate(dx: CGFloat, dz: CGFloat, live: Bool = false) {
+        // Click steps (±1) get a fixed stride; drag deltas are already small.
+        let stride: Float = (abs(dx) == 1 && abs(dz) == 0) || (abs(dz) == 1 && abs(dx) == 0) ? 0.45 : 1.0
+        if document.selectedID == nil {
+            document.nudgeFloor(dx: Float(dx) * 0.55 * stride, dz: Float(dz) * 0.55 * stride)
+            pushFloorLive()
+        } else {
+            document.updateSelected { object in
+                object.position.x += Float(dx) * 0.2 * stride
+                object.position.z += Float(dz) * 0.2 * stride
+            }
+            pushSelectedLive()
+        }
+        if !live { commitLiveEdits() }
+    }
+
+    private func nudgeHeight(dy: CGFloat, live: Bool = false) {
+        let stride: Float = abs(dy) == 1 ? 0.35 : 1.0
+        document.updateSelected { object in
+            object.position.y = max(0.05, object.position.y + Float(dy) * 0.12 * stride)
+        }
+        pushSelectedLive()
+        if !live { commitLiveEdits() }
+    }
+
+    private func nudgeSpin(dx: CGFloat, live: Bool = false) {
+        let stride: Float = abs(dx) == 1 ? 8 : 1
+        if document.selectedID == nil {
+            document.nudgeFloor(dx: 0, dz: 0, dyaw: Float(dx) * 0.035 * stride)
+            pushFloorLive()
+        } else {
+            document.updateSelected { object in
+                object.rotationDegrees.y += Float(dx) * 1.4 * stride
+            }
+            pushSelectedLive()
+        }
+        if !live { commitLiveEdits() }
+    }
+
+    private func nudgeSize(dx: CGFloat, live: Bool = false) {
+        document.updateSelected { object in
+            object.scale = max(0.2, min(3, object.scale + Float(dx) * 0.012))
+        }
+        pushSelectedLive()
+        refreshControls()
+        if !live { commitLiveEdits() }
+    }
+
+    private func nudgeFloorYaw(dx: CGFloat, live: Bool = false) {
+        document.nudgeFloor(dx: 0, dz: 0, dyaw: Float(dx) * 0.015)
+        pushFloorLive()
+        if !live { commitLiveEdits() }
+    }
+
+    private func pushFloorLive() {
+        stage.applyFloorLive(
+            offsetX: document.floorOffsetX,
+            offsetZ: document.floorOffsetZ,
+            yaw: document.floorYaw
+        )
+    }
+
+    private func pushSelectedLive() {
+        guard let selected = document.selected else { return }
+        stage.applyObjectLive(selected)
+    }
+
+    private func commitLiveEdits() {
+        VistaDocumentStore.save(document, to: defaults)
+        if let thumb = stage.snapshotImage(size: NSSize(width: 168, height: 72)) {
+            previewView?.image = thumb
+        }
+        refreshControls()
+    }
+
+    func stageDidUpdateFloor(offsetX: Float, offsetZ: Float, yaw: Float) {
+        document.floorOffsetX = offsetX
+        document.floorOffsetZ = offsetZ
+        document.floorYaw = yaw
+        VistaDocumentStore.save(document, to: defaults)
     }
 
     @objc private func savePNG() {
@@ -369,10 +591,10 @@ public final class BananaVistaController: NSViewController, PluginContentControl
     func stageDidUpdate(_ object: VistaObject) {
         document.replace(object)
         VistaDocumentStore.save(document, to: defaults)
-        refreshChrome()
+        refreshControls()
     }
 
-    // MARK: Refresh
+    // MARK: - Refresh
 
     private func persistAndRefresh() {
         VistaDocumentStore.save(document, to: defaults)
@@ -381,44 +603,49 @@ public final class BananaVistaController: NSViewController, PluginContentControl
 
     private func refresh() {
         stage.apply(document: document)
-        updateStageAspect()
-        refreshChrome()
-    }
-
-    private func refreshChrome() {
-        floorLabel?.stringValue = document.floor.title
-        for (format, button) in formatButtons {
-            button.isChosen = format == document.format
-        }
-        let selectedMaterial = document.selected?.material
-        for (kind, button) in materialButtons {
-            button.isChosen = kind == selectedMaterial
-            button.isEnabled = document.selectedID != nil
-        }
-        for button in swatchButtons {
-            button.isEnabled = document.selectedID != nil
-            let chosen = document.selected?.colorIndex == button.tag
-            button.layer?.borderWidth = chosen ? 2 : 0
-            button.layer?.borderColor = VistaChrome.accent.cgColor
+        refreshControls()
+        if let thumb = stage.snapshotImage(size: NSSize(width: 168, height: 72)) {
+            previewView?.image = thumb
         }
     }
 
-    private func updateStageAspect() {
-        let host = stageHost.bounds.size
-        let available = NSSize(width: max(40, host.width - 28), height: max(40, host.height - 28))
-        let aspect = document.format.aspectWidthOverHeight
-        var width = available.width
-        var height = width / aspect
-        if height > available.height {
-            height = available.height
-            width = height * aspect
+    private func refreshControls() {
+        updatingControls = true
+        defer { updatingControls = false }
+
+        if let idx = VistaFloorKind.allCases.firstIndex(of: document.floor) {
+            floorPopup?.selectedTag = idx
         }
-        stageW?.constant = width
-        stageH?.constant = height
+        if let idx = VistaSkyKind.allCases.firstIndex(of: document.sky) {
+            skyPopup?.selectedTag = idx
+        }
+        formatPopup?.selectedTag = document.format == .widescreen ? 0 : 1
+
+        let hasSelection = document.selectedID != nil
+        materialPopup?.isEnabled = hasSelection
+        sizeSlider?.isEnabled = hasSelection
+        clutView?.isEnabled = true
+
+        vibeAButton?.wantsLayer = true
+        vibeBButton?.wantsLayer = true
+        vibeAButton?.layer?.backgroundColor = VistaPalette.nsColor(at: document.colorA).cgColor
+        vibeBButton?.layer?.backgroundColor = VistaPalette.nsColor(at: document.colorB).cgColor
+        vibeAButton?.layer?.borderWidth = document.vibeSlot == .a && !hasSelection ? 2 : 1
+        vibeBButton?.layer?.borderWidth = document.vibeSlot == .b && !hasSelection ? 2 : 1
+        vibeAButton?.layer?.borderColor = ClassicColors.standard.windowBorder.cgColor
+        vibeBButton?.layer?.borderColor = ClassicColors.standard.windowBorder.cgColor
+
+        if let selected = document.selected {
+            if let m = VistaMaterialKind.allCases.firstIndex(of: selected.material) {
+                materialPopup?.selectedTag = m
+            }
+            sizeSlider?.doubleValue = Double(selected.scale)
+            sizeLabel?.stringValue = String(format: "%.1f", selected.scale)
+            clutView?.selectedIndex = selected.colorIndex
+        } else {
+            sizeLabel?.stringValue = "—"
+            clutView?.selectedIndex = document.vibeSlot == .a ? document.colorA : document.colorB
+        }
     }
 
-    public override func viewDidLayout() {
-        super.viewDidLayout()
-        updateStageAspect()
-    }
 }
