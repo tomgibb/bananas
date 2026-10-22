@@ -89,6 +89,8 @@ final class HUDView: NSView {
     var scrapBuildLabel: String?
     /// Banana Palace hull fraction 0…1.
     var bananaHQHealthFrac: Float = 1
+    /// Soft jazz pulse on the BASE bar while marauders are leaning on HQ.
+    var bananaHQUnderAttack = false
     /// Under-reticle READY blink.
     var scrapReadyLine: String?
     var scrapReadyVisible = false
@@ -1154,7 +1156,15 @@ final class HUDView: NSView {
         NSBezierPath(rect: hqTrack).fill()
         let hqFill = CGFloat(max(0, min(1, bananaHQHealthFrac)))
         if hqFill > 0.001 {
-            HUDTheme.bananaHQBar.setFill()
+            // Syncopated jazz throb — secondary cue, not a panic flash.
+            var barColor = HUDTheme.bananaHQBar
+            if bananaHQUnderAttack {
+                let beat = sin(titleBlinkPhase * 5.5)
+                let offbeat = sin(titleBlinkPhase * 9.25)
+                let jazz = 0.72 + 0.28 * (0.5 + 0.5 * beat + 0.18 * offbeat)
+                barColor = barColor.withAlphaComponent(min(1, jazz))
+            }
+            barColor.setFill()
             NSBezierPath(rect: NSRect(
                 x: hqTrack.minX,
                 y: hqTrack.minY,
@@ -1163,11 +1173,21 @@ final class HUDView: NSView {
             )).fill()
         }
         let hqLabel = "BASE"
-        let hqLabelSize = (hqLabel as NSString).size(withAttributes: labelAttrs)
+        let hqLabelAttrs: [NSAttributedString.Key: Any]
+        if bananaHQUnderAttack {
+            let pulse = 0.55 + 0.45 * (0.5 + 0.5 * sin(titleBlinkPhase * 5.5))
+            hqLabelAttrs = textAttrs(
+                size: 11,
+                color: HUDTheme.labelWhite.withAlphaComponent(pulse)
+            )
+        } else {
+            hqLabelAttrs = labelAttrs
+        }
+        let hqLabelSize = (hqLabel as NSString).size(withAttributes: hqLabelAttrs)
         drawHUDLabel(
             hqLabel,
             at: NSPoint(x: hqTrack.maxX + labelGap, y: y + (hqH - hqLabelSize.height) * 0.5),
-            attrs: labelAttrs
+            attrs: hqLabelAttrs
         )
     }
 

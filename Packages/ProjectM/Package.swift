@@ -19,6 +19,8 @@ let package = Package(
                 .linkedLibrary("projectM-4"),
                 .linkedLibrary("projectM-4-playlist"),
                 .linkedFramework("OpenGL"),
+                // Vendored dylibs are arm64-only. Bananas sets ARCHS = arm64 so
+                // Archive does not also link an x86_64 slice (undefined projectm_*).
                 .unsafeFlags(["-L\(Context.packageDirectory)/lib"]),
             ]
         ),

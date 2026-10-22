@@ -155,11 +155,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private(set) var hostilesAlive: Int = 0
     private(set) var hostilesTotal: Int = MissionConfig.enemyGarrison
     /// Living friendly tanks and hovers — garrison, escorts, scrap craft, converts.
-    var allyUnitCount: Int {
-        units.filter {
-            $0.alive && $0.faction == .friendly && ($0.role == .tank || $0.role == .hover)
-        }.count
-    }
+    /// Cached on the sim thread — HUD timer must not walk `units`.
+    private(set) var allyUnitCount: Int = 0
     private(set) var livesRemaining: Int = MissionConfig.maxLives
     /// Halftone caption when missionState == .lost (OUT OF LIVES / RECYCLER LOST).
     private(set) var loseMessage: String = MissionConfig.playerDeathMessage
@@ -203,15 +200,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     /// Craft name shown beside the scrap build progress bar.
     private(set) var scrapBuildLabel: String?
     /// Banana Palace hull fraction for the left status stack.
-    var bananaHQHealthFrac: Float {
-        guard homeRecyclerIndex >= 0,
-              units.indices.contains(homeRecyclerIndex),
-              units[homeRecyclerIndex].alive
-        else { return 0 }
-        let u = units[homeRecyclerIndex]
-        guard u.maxHealth > 0 else { return 0 }
-        return max(0, min(1, u.health / u.maxHealth))
-    }
+    /// Cached on the sim thread — HUD timer must not walk `units`.
+    private(set) var bananaHQHealthFrac: Float = 1
     /// Under-reticle READY line (nil when idle).
     private(set) var scrapReadyLine: String?
     /// True on the visible half of the READY blink.
@@ -234,13 +224,19 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private var scrapBuildJob: (craft: ScrapCraftKind, remaining: Float, duration: Float)?
     /// Edge-detect for Banana HQ proximity: full wing heal on arrive.
     private var wasNearBananaHQ = false
-    /// Cooldown between base-raid peels.
+    /// Cooldown between marauder loner drips.
     private var raidCheckCool: Float = 0
     private var marauderAlertCool: Float = 0
+    /// How long marauders have been leaning on HQ this bout (jazz cue gate).
+    private var marauderSiegeDwell: Float = 0
+    /// Soft HUD jazz pulse on the BASE bar while HQ is under pressure.
+    private(set) var bananaHQUnderAttack: Bool = false
     /// How many marauders have been spawned toward `marauderLevelQuota`.
     private var maraudersSpawnedThisLevel: Int = 0
-    /// True once a wave has gone live — wipe triggers the reset timer.
+    /// True while at least one marauder from the current drip is still alive.
     private var marauderWaveHadLife: Bool = false
+    /// Refreshed once per sim tick — marauder AI reads this instead of rescanning mid-loop.
+    private var maraudersSiegingHQCached = false
     /// Cycles mothership beam colors so each shot is a different laser.
     private var mothershipLaserColor = 0
     private var buildMenuFlashTimer: Float = 0
@@ -814,6 +810,11 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         wasNearBananaHQ = false
         raidCheckCool = MissionConfig.marauderFirstWaveDelay
         marauderAlertCool = 0
+        marauderSiegeDwell = 0
+        bananaHQUnderAttack = false
+        bananaHQHealthFrac = 1
+        allyUnitCount = 0
+        maraudersSiegingHQCached = false
         maraudersSpawnedThisLevel = 0
         marauderWaveHadLife = false
         buildMenuFlash = nil
@@ -2521,14 +2522,14 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     /// Parked next to the Banana Palace (no marked bay — just HQ proximity).
     private func isNearBananaHQ() -> Bool {
-        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else { return false }
-        let home = units[homeRecyclerIndex].node.simdPosition
+        guard let homeUnit = homeRecyclerUnit(), homeUnit.alive else { return false }
+        let home = homeUnit.node.simdPosition
         let p = tank.simdPosition
         return length(SIMD2(p.x - home.x, p.z - home.z)) < MissionConfig.serviceRadius
     }
 
     private func serviceAtHome(dt: Float) {
-        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else {
+        guard homeRecyclerUnit()?.alive == true else {
             wasNearBananaHQ = false
             return
         }
@@ -2580,9 +2581,12 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     private func updateUnits(dt: Float) {
         refreshDriveFootprints()
+        refreshMarauderSiegeCache()
         let player = playerFocusPosition
-        for i in units.indices {
-            guard units[i].alive else { continue }
+        // Snapshot count — recycler production may append mid-loop.
+        let count = units.count
+        for i in 0..<count {
+            guard units.indices.contains(i), units[i].alive else { continue }
             if pilotedUnitIndex == i { continue }
             var u = units[i]
             u.fireCool = max(0, u.fireCool - dt)
@@ -2596,12 +2600,36 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             case .tank, .hover:
                 updateGarrisonTank(&u, dt: dt, index: i, player: player)
             }
-            units[i] = u
+            if units.indices.contains(i) {
+                units[i] = u
+            }
         }
         updateTheBombRams(dt: dt)
         updateBaseRaids(dt: dt)
         tickSitRep(player: player)
         tickPowerAuraBanners(player: player)
+        refreshSimThreadHUDCaches()
+    }
+
+    /// HUD-facing scalars only — never call from the main-thread timer while walking `units`.
+    private func refreshSimThreadHUDCaches() {
+        if let u = homeRecyclerUnit(), u.alive, u.maxHealth > 0 {
+            bananaHQHealthFrac = max(0, min(1, u.health / u.maxHealth))
+        } else {
+            bananaHQHealthFrac = 0
+        }
+        var allies = 0
+        for u in units where u.alive && u.faction == .friendly
+            && (u.role == .tank || u.role == .hover)
+        {
+            allies += 1
+        }
+        allyUnitCount = allies
+    }
+
+    private func homeRecyclerUnit() -> UnitState? {
+        guard homeRecyclerIndex >= 0, units.indices.contains(homeRecyclerIndex) else { return nil }
+        return units[homeRecyclerIndex]
     }
 
     /// Unlock sit-rep on proximity; publish snapshot for nearest unlocked pad in range.
@@ -3344,27 +3372,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let obeysWing = allied && !scrapCraft && !bagBros
         let regrouping = allied && wingOrder == .regroup && !bagBros && !scrapCraft
         // Pad peels are dead — only marauders may raid the Banana Palace.
-        // Every marauder is a moth to HQ (open-field spawn → waypoint → palace).
-        let raiding = !allied && u.fruit == .marauder
+        // Loners wander until they stumble into HQ; then they shoot and others slowly glom.
+        let marauder = !allied && u.fruit == .marauder
+        let raiding = marauder && u.isRaiding
         let combatRole = enemyCombatRole(for: u.fruit)
 
         // Pack escorts + non-durian zombies bodyguard the banana; home allies keep pad logic.
         // Zombied durians keep their own hunt home so they can fight without clinging.
-        // Bag Bros lock to the palace. Marauders hop an open-field waypoint then commit.
+        // Bag Bros lock to the palace. Marauders roam, stumble, then commit.
         if bagBros {
             u.homeXZ = BaseBuilder.homeXZ
-        } else if raiding {
-            if let wp = u.marauderWaypoint {
-                let dWP = length(SIMD2(pos.x - wp.x, pos.z - wp.y))
-                if dWP > MissionConfig.marauderWaypointSlack {
-                    u.homeXZ = wp
-                } else {
-                    u.marauderWaypoint = nil
-                    u.homeXZ = BaseBuilder.homeXZ
-                }
-            } else {
-                u.homeXZ = BaseBuilder.homeXZ
-            }
+        } else if marauder {
+            updateMarauderWanderOrSiege(&u, pos: pos, player: player)
         } else if packEscort || (zombie && u.fruit != .durian) {
             u.homeXZ = SIMD2(player.x, player.z)
         }
@@ -3373,21 +3392,29 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         var threatDist = distPlayer
         var hasHostile = false
         var scrapGoal: SIMD3<Float>?
-        if raiding, u.fruit == .marauder {
-            // Dumb: easy to pull off the palace; otherwise spray the HQ.
-            if distPlayer < MissionConfig.marauderDistractRadius {
+        if marauder {
+            if u.isRaiding {
+                // Dumb: easy to pull off the palace; otherwise spray the HQ.
+                if distPlayer < MissionConfig.marauderDistractRadius {
+                    shootAt = player
+                    threatDist = distPlayer
+                    hasHostile = true
+                    u.alerted = true
+                } else if let recUnit = homeRecyclerUnit(), recUnit.alive {
+                    let rec = recUnit.node.simdPosition
+                    shootAt = rec + SIMD3(0, 2, 0)
+                    threatDist = length(SIMD2(rec.x - pos.x, rec.z - pos.z))
+                    hasHostile = true
+                    u.alerted = true
+                } else {
+                    shootAt = player
+                    hasHostile = true
+                    u.alerted = true
+                }
+            } else if distPlayer < MissionConfig.marauderDistractRadius * 0.55 {
+                // Bumped into the banana while wandering — half-hearted spray, keep roaming.
                 shootAt = player
                 threatDist = distPlayer
-                hasHostile = true
-                u.alerted = true
-            } else if homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive {
-                let rec = units[homeRecyclerIndex].node.simdPosition
-                shootAt = rec + SIMD3(0, 2, 0)
-                threatDist = length(SIMD2(rec.x - pos.x, rec.z - pos.z))
-                hasHostile = true
-                u.alerted = true
-            } else {
-                shootAt = player
                 hasHostile = true
                 u.alerted = true
             }
@@ -3474,13 +3501,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             && homeToPlayerLen > 8 && homeToUnitLen > 8
             && simd_dot(homeToPlayerXZ / homeToPlayerLen, homeToUnitXZ / homeToUnitLen) < 0.2
 
-        // Only marauders may dump shots into the Banana Palace.
-        // Pad garrison that chased the banana home must not siege HQ.
-        if !allied, (raiding || u.fruit == .marauder),
+        // Only committed marauders dump shots into the Banana Palace.
+        // Wanderers and pad garrison must not siege HQ.
+        if !allied, raiding,
            isWrecked || distPlayer > MissionConfig.fireMax
         {
-            if homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive {
-                let rec = units[homeRecyclerIndex].node.simdPosition
+            if let recUnit = homeRecyclerUnit(), recUnit.alive {
+                let rec = recUnit.node.simdPosition
                 let dRec = length(SIMD2(rec.x - pos.x, rec.z - pos.z))
                 if dRec < 110 {
                     shootAt = rec + SIMD3(0, 2, 0)
@@ -3559,8 +3586,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         } else {
             cruise = MissionConfig.cruiseSpeed
         }
-        if raiding || u.fruit == .marauder {
-            cruise *= MissionConfig.marauderCruiseMult
+        if marauder {
+            cruise *= u.isRaiding
+                ? MissionConfig.marauderCruiseMult
+                : MissionConfig.marauderRoamCruiseMult
         }
         if scrapMothership {
             let gap = max(0, distPlayer - 18)
@@ -3852,8 +3881,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
 
         // Hard fence: pad fruit stays off the palace grounds.
-        if !allied, !raiding, u.fruit != .marauder, homeRecyclerIndex >= 0 {
-            let palace = units[homeRecyclerIndex].node.simdPosition
+        if !allied, !raiding, u.fruit != .marauder, let palaceUnit = homeRecyclerUnit(), palaceUnit.alive {
+            let palace = palaceUnit.node.simdPosition
             let toPalace = SIMD2(palace.x - pos.x, palace.z - pos.z)
             let dPalace = length(toPalace)
             let exclusion = MissionConfig.padPalaceExclusionRadius
@@ -3888,8 +3917,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         next.z = pos.z + u.moveVel.y * dt
 
         // Clamp pad garrison outside the palace exclusion bubble.
-        if !allied, !raiding, u.fruit != .marauder, homeRecyclerIndex >= 0 {
-            let palace = units[homeRecyclerIndex].node.simdPosition
+        if !allied, !raiding, u.fruit != .marauder, let palaceUnit = homeRecyclerUnit(), palaceUnit.alive {
+            let palace = palaceUnit.node.simdPosition
             var fromPalace = SIMD2(next.x - palace.x, next.z - palace.z)
             let dPalace = length(fromPalace)
             let exclusion = MissionConfig.padPalaceExclusionRadius
@@ -4457,8 +4486,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     /// Hostiles inside the Banana Palace defense bubble — marauders first.
     /// Bag Bros stay on the patrol ring; this only picks who to shoot.
     private func nearestHomeDefenseTarget(near origin: SIMD3<Float>) -> SIMD3<Float>? {
-        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else { return nil }
-        let home = units[homeRecyclerIndex].node.simdPosition
+        guard let homeUnit = homeRecyclerUnit(), homeUnit.alive else { return nil }
+        let home = homeUnit.node.simdPosition
         let r = MissionConfig.homeDefenseEngageRadius
         var bestMarauder: (SIMD3<Float>, Float)?
         var bestOther: (SIMD3<Float>, Float)?
@@ -4519,7 +4548,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             && liveMarauderCount() < MissionConfig.marauderConcurrentCap
     }
 
-    /// Wave moths → wipe → reset timer → next wave until level quota (30).
+    /// Loners drip in, wander, stumble onto HQ, then slowly amass — never a focus rush.
     private func updateBaseRaids(dt: Float) {
         tickMarauderAttackBanner(dt: dt)
         noteMarauderWaveWipeIfNeeded()
@@ -4528,75 +4557,54 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         guard raidCheckCool <= 0 else { return }
 
         guard missionState == .playing else {
-            raidCheckCool = MissionConfig.marauderWaveResetInterval
+            raidCheckCool = MissionConfig.marauderDripInterval
             return
         }
-        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else {
-            raidCheckCool = MissionConfig.marauderWaveResetInterval
+        guard homeRecyclerUnit()?.alive == true else {
+            raidCheckCool = MissionConfig.marauderDripInterval
             return
         }
         guard maraudersRemainingInQuota() > 0 else {
             raidCheckCool = 9999
             return
         }
-        // Wait for the current wave to die before resetting another.
-        guard liveMarauderCount() == 0 else {
-            raidCheckCool = 1.2
+        guard canSpawnMarauder() else {
+            // Cap full — check again once someone dies / glom window opens.
+            raidCheckCool = 2.5
             return
         }
 
-        let spawned = spawnMarauderWave()
-        if spawned > 0 {
+        let sieging = anyMarauderSiegingHQ()
+        if spawnWanderingMarauder(avoiding: playerFocusPosition) {
             marauderWaveHadLife = true
-            bannerOverlay = spawned == 1 ? "MARAUDER INBOUND" : "MARAUDER WAVE"
-            bannerTimer = 2.0
-            // Don't arm the next wave until this one is wiped (`noteMarauderWaveWipeIfNeeded`).
-            raidCheckCool = 9999
+            // Quiet spawn — no inbound banner. The jazz cue waits for real pressure.
+            raidCheckCool = sieging
+                ? MissionConfig.marauderGlomInterval
+                : MissionConfig.marauderDripInterval
         } else {
-            raidCheckCool = MissionConfig.marauderWaveResetInterval
+            raidCheckCool = 5
         }
     }
 
-    /// After the last marauder in a wave dies, arm the reset cooldown.
+    /// Soft clear note only when the last loner dies and the quota is empty.
     private func noteMarauderWaveWipeIfNeeded() {
         guard marauderWaveHadLife, liveMarauderCount() == 0 else { return }
         marauderWaveHadLife = false
-        if maraudersRemainingInQuota() > 0 {
-            raidCheckCool = MissionConfig.marauderWaveResetInterval
-            bannerOverlay = "MARAUDERS DESTROYED"
-            bannerTimer = 1.8
-        } else {
+        if maraudersRemainingInQuota() <= 0 {
             raidCheckCool = 9999
             bannerOverlay = "MARAUDER THREAT CLEAR"
-            bannerTimer = 2.4
+            bannerTimer = 1.8
         }
     }
 
-    @discardableResult
-    private func spawnMarauderWave() -> Int {
-        let player = playerFocusPosition
-        let want = min(
-            MissionConfig.marauderWaveSize,
-            maraudersRemainingInQuota(),
-            MissionConfig.marauderConcurrentCap - liveMarauderCount()
-        )
-        guard want > 0 else { return 0 }
-        var spawned = 0
-        for _ in 0..<want {
-            if spawnRaidingMarauder(avoiding: player) {
-                spawned += 1
-            }
-        }
-        return spawned
-    }
-
-    private func finishMarauderSpawn(waypoint: SIMD2<Float>) {
+    private func finishMarauderSpawn(roam: SIMD2<Float>) {
         let i = units.count - 1
         guard units.indices.contains(i), units[i].fruit == .marauder else { return }
-        units[i].isRaiding = true
-        units[i].marauderWaypoint = waypoint
-        units[i].homeXZ = waypoint
-        units[i].alerted = true
+        // Wanderer — not committed until it stumbles into the palace.
+        units[i].isRaiding = false
+        units[i].marauderWaypoint = nil
+        units[i].homeXZ = roam
+        units[i].alerted = false
         let hp = MissionConfig.marauderHP
         units[i].health = hp
         units[i].maxHealth = hp
@@ -4618,42 +4626,133 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     }
 
     @discardableResult
-    private func spawnRaidingMarauder(avoiding player: SIMD3<Float>) -> Bool {
+    private func spawnWanderingMarauder(avoiding player: SIMD3<Float>) -> Bool {
         guard canSpawnMarauder() else { return false }
         guard let spot = marauderSpawnXZ(avoiding: player) else { return false }
-        let waypoint = marauderRoamWaypoint(from: spot, toward: BaseBuilder.homeXZ)
+        let roam = randomMarauderRoamXZ(avoiding: player) ?? spot
         let before = units.count
         spawnTank(
             kind: .marauder,
             faction: .enemy,
             at: spot,
-            home: waypoint,
+            home: roam,
             scale: MissionConfig.marauderSpawnScale,
             menace: 0
         )
         guard units.count > before else { return false }
-        finishMarauderSpawn(waypoint: waypoint)
+        finishMarauderSpawn(roam: roam)
         return true
     }
 
-    /// Siren only when a marauder is actually on the palace approach — not at spawn.
-    private func tickMarauderAttackBanner(dt: Float) {
-        marauderAlertCool = max(0, marauderAlertCool - dt)
-        guard marauderAlertCool <= 0 else { return }
-        guard missionState == .playing else { return }
-        guard homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive else { return }
-        let home = units[homeRecyclerIndex].node.simdPosition
-        let r = MissionConfig.marauderAlertRadius
-        let onApproach = units.contains { u in
-            guard u.alive, u.faction == .enemy, u.fruit == .marauder else { return false }
+    /// Recompute once per sim tick — AI reads `maraudersSiegingHQCached`.
+    private func refreshMarauderSiegeCache() {
+        guard let homeUnit = homeRecyclerUnit(), homeUnit.alive else {
+            maraudersSiegingHQCached = false
+            return
+        }
+        let home = homeUnit.node.simdPosition
+        let r = MissionConfig.marauderGlomSenseRadius
+        maraudersSiegingHQCached = units.contains { u in
+            guard u.alive, u.faction == .enemy, u.fruit == .marauder, u.isRaiding else { return false }
             let p = u.node.simdPosition
             return length(SIMD2(p.x - home.x, p.z - home.z)) < r
         }
-        guard onApproach else { return }
+    }
+
+    private func anyMarauderSiegingHQ() -> Bool { maraudersSiegingHQCached }
+
+    /// Wander → stumble into HQ → commit. Others slowly glom once someone is shooting.
+    private func updateMarauderWanderOrSiege(
+        _ u: inout UnitState,
+        pos: SIMD3<Float>,
+        player: SIMD3<Float>
+    ) {
+        let palace = BaseBuilder.homeXZ
+        let dPalace = length(SIMD2(pos.x - palace.x, pos.z - palace.y))
+        if u.isRaiding {
+            u.homeXZ = palace
+            return
+        }
+        // Stumble: wandered close enough to notice the shiny palace.
+        if dPalace < MissionConfig.marauderStumbleRadius {
+            u.isRaiding = true
+            u.marauderWaypoint = nil
+            u.homeXZ = palace
+            u.alerted = true
+            return
+        }
+        // Glom: hear a fight at HQ and lazily drift that way.
+        if anyMarauderSiegingHQ(), dPalace < MissionConfig.marauderGlomSenseRadius {
+            let pull: Float = 0.35
+            let keep = 1 - pull
+            let gx = u.homeXZ.x * keep + palace.x * pull
+            let gz = u.homeXZ.y * keep + palace.y * pull
+            u.homeXZ = SIMD2<Float>(gx, gz)
+            if dPalace < MissionConfig.marauderStumbleRadius * 1.35 {
+                u.isRaiding = true
+                u.marauderWaypoint = nil
+                u.homeXZ = palace
+                u.alerted = true
+            }
+            return
+        }
+        // Dumb roam — pick a new open-field waypoint when the current one is reached.
+        let dWP = length(SIMD2(pos.x - u.homeXZ.x, pos.z - u.homeXZ.y))
+        if dWP < MissionConfig.marauderWaypointSlack + 10 {
+            u.homeXZ = randomMarauderRoamXZ(avoiding: player) ?? u.homeXZ
+        }
+    }
+
+    /// Soft jazz cue — late, chill, not the focus. No shake siren.
+    private func tickMarauderAttackBanner(dt: Float) {
+        marauderAlertCool = max(0, marauderAlertCool - dt)
+        guard missionState == .playing else {
+            bananaHQUnderAttack = false
+            marauderSiegeDwell = 0
+            return
+        }
+        guard let homeUnit = homeRecyclerUnit(), homeUnit.alive else {
+            bananaHQUnderAttack = false
+            marauderSiegeDwell = 0
+            return
+        }
+        let home = homeUnit.node.simdPosition
+        let r = MissionConfig.marauderAlertRadius
+        let pressing = units.contains { u in
+            guard u.alive, u.faction == .enemy, u.fruit == .marauder, u.isRaiding else { return false }
+            let p = u.node.simdPosition
+            return length(SIMD2(p.x - home.x, p.z - home.z)) < r
+        }
+        if pressing {
+            marauderSiegeDwell += dt
+        } else {
+            marauderSiegeDwell = max(0, marauderSiegeDwell - dt * 0.6)
+        }
+        // Jazz pulse on the BASE bar while pressure is on — secondary, not a panic.
+        bananaHQUnderAttack = marauderSiegeDwell > 1.2
+
+        guard marauderAlertCool <= 0 else { return }
+        guard marauderSiegeDwell >= MissionConfig.marauderAlertDwell else { return }
         bannerOverlay = "BASE UNDER ATTACK"
-        bannerTimer = 2.4
-        shake = max(shake, 0.25)
+        bannerTimer = 1.5
         marauderAlertCool = MissionConfig.marauderAlertCooldown
+        marauderSiegeDwell = MissionConfig.marauderAlertDwell * 0.35
+    }
+
+    /// Open-field wander point — clear of pads, player, and the palace disk.
+    private func randomMarauderRoamXZ(avoiding player: SIMD3<Float>) -> SIMD2<Float>? {
+        let half = worldSize * 0.5 - 50
+        for _ in 0..<28 {
+            let spot = SIMD2(
+                Float.random(in: -half ... half),
+                Float.random(in: -half ... half)
+            )
+            let dPlayer = length(SIMD2(spot.x - player.x, spot.y - player.z))
+            if dPlayer > 140, marauderSpotClearOfPads(spot) {
+                return spot
+            }
+        }
+        return marauderSpawnXZ(avoiding: player)
     }
 
     /// Spawn in an annulus around the palace, clear of the player and enemy pads.
@@ -5674,7 +5773,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             _ = peel
             dropShortDebris(at: tank.simdPosition + SIMD3(0, 1, 0))
         }
-        if homeRecyclerIndex < 0 || !units[homeRecyclerIndex].alive {
+        if homeRecyclerUnit()?.alive != true {
             missionState = .lost
             loseMessage = MissionConfig.playerRecyclerLostMessage
             return
@@ -10767,8 +10866,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             return (dx * s, dz * s)
         }
 
-        if homeRecyclerIndex >= 0, units[homeRecyclerIndex].alive {
-            let h = units[homeRecyclerIndex].node.simdPosition
+        if let homeUnit = homeRecyclerUnit(), homeUnit.alive {
+            let h = homeUnit.node.simdPosition
             let clamped = rimClamp(h.x - tx, h.z - tz)
             homeRadarMark = (clamped.0, clamped.1)
         } else {
@@ -10776,7 +10875,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
 
         var marks: [BaseRadarMark] = []
-        for idx in enemyRecyclerIndices where units[idx].alive {
+        for idx in enemyRecyclerIndices where units.indices.contains(idx) && units[idx].alive {
             guard let pad = units[idx].assaultPad else { continue }
             let e = units[idx].node.simdPosition
             let dx = e.x - tx

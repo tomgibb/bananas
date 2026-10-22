@@ -22,50 +22,58 @@ enum FloorBuilder {
         let root = SCNNode()
         root.name = "floorRoot"
         let a = style.colorA
-        let b = style.colorB
+        // style.colorB is sky Bottom — do not paint the floor with it.
 
+        // Floor accents follow sky Top (a) only.
         switch kind {
         case .neonGrid:
             root.addChildNode(plane(size: 42, y: 0, material: neonPerspective(
                 bg: NSColor(calibratedRed: 0.03, green: 0.01, blue: 0.1, alpha: 1),
-                line: b,
-                accent: a,
+                line: a,
+                accent: a.blended(withFraction: 0.35, of: .white) ?? a,
                 seed: style.seed
             )))
         case .vapor:
             root.addChildNode(plane(size: 42, y: 0, material: neonPerspective(
                 bg: darkMix(a, amount: 0.85),
                 line: a,
-                accent: b,
+                accent: a.blended(withFraction: 0.4, of: .white) ?? a,
                 seed: style.seed
             )))
             root.addChildNode(plane(size: 42, y: 0.02, material: sunStripeMaterial(tint: a)))
         case .sunset:
-            root.addChildNode(plane(size: 40, y: 0, material: sunsetBandMaterial(top: a, bottom: b)))
+            root.addChildNode(plane(size: 40, y: 0, material: sunsetBandMaterial(
+                top: a,
+                bottom: a.blended(withFraction: 0.45, of: .black) ?? a
+            )))
         case .pool:
             root.addChildNode(plane(size: 28, y: 0, material: deckTileMaterial()))
-            root.addChildNode(plane(size: 22, y: -0.15, material: poolTileMaterial(tint: b)))
+            root.addChildNode(plane(size: 22, y: -0.15, material: poolTileMaterial(tint: a)))
             root.addChildNode(plane(size: 22, y: 0.05, material: waterMaterial(a.withAlphaComponent(0.38))))
         case .checker:
-            root.addChildNode(plane(size: 28, y: 0, material: checkerMaterial(a: a, b: b)))
+            let dark = a.blended(withFraction: 0.45, of: .black) ?? a
+            root.addChildNode(plane(size: 28, y: 0, material: checkerMaterial(a: a, b: dark)))
         case .mirror:
             root.addChildNode(plane(size: 30, y: 0, material: mirrorMaterial()))
         case .chrome:
             root.addChildNode(plane(size: 30, y: 0, material: chromeFloorMaterial(emission: a)))
         case .acid:
-            root.addChildNode(plane(size: 40, y: 0, material: acidSplatMaterial(seed: style.seed, a: a, b: b)))
+            let dark = a.blended(withFraction: 0.35, of: .black) ?? a
+            root.addChildNode(plane(size: 40, y: 0, material: acidSplatMaterial(seed: style.seed, a: a, b: dark)))
         case .lagoon:
-            root.addChildNode(plane(size: 32, y: 0, material: lagoonSandMaterial(tint: b)))
+            root.addChildNode(plane(size: 32, y: 0, material: lagoonSandMaterial(tint: a)))
             root.addChildNode(plane(size: 28, y: 0.08, material: waterMaterial(a.withAlphaComponent(0.42))))
         case .sand:
             root.addChildNode(plane(size: 30, y: 0, material: duneMaterial(tint: a)))
         case .concrete:
-            root.addChildNode(plane(size: 30, y: 0, material: marbleSlabMaterial(vein: b)))
+            root.addChildNode(plane(size: 30, y: 0, material: marbleSlabMaterial(vein: a)))
         case .void:
-            root.addChildNode(plane(size: 36, y: 0, material: voidRingsMaterial(ring: a, core: b)))
+            let core = a.blended(withFraction: 0.5, of: .black) ?? a
+            root.addChildNode(plane(size: 36, y: 0, material: voidRingsMaterial(ring: a, core: core)))
         case .math:
-            root.addChildNode(plane(size: 40, y: 0, material: mathLineMaterial(style: style)))
-            root.addChildNode(plane(size: 40, y: 0.03, material: mathOverlayLines(style: style)))
+            let topOnly = VistaFloorStyle(seed: style.seed, colorA: a, colorB: a)
+            root.addChildNode(plane(size: 40, y: 0, material: mathLineMaterial(style: topOnly)))
+            root.addChildNode(plane(size: 40, y: 0.03, material: mathOverlayLines(style: topOnly)))
         }
         return root
     }

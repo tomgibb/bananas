@@ -238,6 +238,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.scrapBuildProgress = session.scrapBuildProgress
         hud.scrapBuildLabel = session.scrapBuildLabel
         hud.bananaHQHealthFrac = session.bananaHQHealthFrac
+        hud.bananaHQUnderAttack = session.bananaHQUnderAttack
         hud.scrapReadyLine = session.scrapReadyLine
         hud.scrapReadyVisible = session.scrapReadyVisible
         hud.pillStatusLine = session.pillStatusLine

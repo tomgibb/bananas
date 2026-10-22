@@ -945,11 +945,11 @@ enum MissionConfig {
     /// Extra camera-local tilt so the moon banks against star rotation.
     static var moonParallaxTilt: Float = 2.4
     /// Banana tank cruise (was old WW sprint), and double-tap W for a faster boost.
-    static let tankSpeed: Float = 41.4
-    static let tankSprintSpeed: Float = 62.1
+    static let tankSpeed: Float = 52
+    static let tankSprintSpeed: Float = 78
     /// Airborne W / WW — jet and flight-pill cruise should feel zippy vs ground.
-    static let tankAirSpeedMult: Float = 1.35
-    static let tankAirSprintMult: Float = 1.45
+    static let tankAirSpeedMult: Float = 1.42
+    static let tankAirSprintMult: Float = 1.55
     static let maxLives: Int = 3
     static let enemyRecyclerHP: Float = 280
     /// Banana Palace home fortress — big, tanky, must not fall early.
@@ -1059,27 +1059,32 @@ enum MissionConfig {
     static let chaseLeash: Float = 250
     static let fireMin: Float = 18
     static let fireMax: Float = 130
-    /// Total marauders that will spawn this Instant Action (waves until this quota).
+    /// Total marauders that will spawn this Instant Action (drip until this quota).
     static let marauderLevelQuota: Int = 30
-    /// How many moths drop in each wave (capped by concurrent + remaining quota).
-    static let marauderWaveSize: Int = 3
-    /// Max marauders alive on the planet at once.
+    /// Loners only — one scrap heap at a time.
+    static let marauderWaveSize: Int = 1
+    /// Max marauders alive on the planet at once (slow amass, not a rush).
     static let marauderConcurrentCap: Int = 4
-    /// Quiet wait before the first wave.
-    static let marauderFirstWaveDelay: Float = 28
-    /// After a marauder / wave is wiped, wait this long then reset the next wave.
-    static let marauderWaveResetInterval: Float = 16
+    /// Long quiet before the first loner stumbles onto the map.
+    static let marauderFirstWaveDelay: Float = 70
+    /// Idle drip between loners while nobody is sieging HQ.
+    static let marauderDripInterval: Float = 32
+    /// Once one is shooting the palace, the next loner drips in a bit sooner.
+    static let marauderGlomInterval: Float = 20
+    /// Legacy alias — wipe wait no longer gates the drip.
+    static let marauderWaveResetInterval: Float = 32
     /// Spawn annulus around the palace — open terrain, clear of enemy pads.
-    static let marauderSpawnDistMin: Float = 380
-    static let marauderSpawnDistMax: Float = 560
+    static let marauderSpawnDistMin: Float = 420
+    static let marauderSpawnDistMax: Float = 640
     /// Match Bag Bros craft scale.
     static let marauderSpawnScale: Float = 1.0
     /// Keep spawn / roam waypoints clear of the palace disk itself.
-    static let marauderRoamerMinHomeDist: Float = 280
+    static let marauderRoamerMinHomeDist: Float = 300
     /// Pad garrison may not enter this bubble around the Banana Palace.
     static let padPalaceExclusionRadius: Float = 200
-    /// Zippy scrap heaps — dumb but quick.
-    static let marauderCruiseMult: Float = 1.55
+    /// Zippy scrap heaps — dumb but quick (slower while still wandering).
+    static let marauderCruiseMult: Float = 1.45
+    static let marauderRoamCruiseMult: Float = 0.85
     static let marauderAccel: Float = 9.5
     /// Softened hop amplitude (world units at full cruise).
     static let marauderBounceAmp: Float = 0.55
@@ -1096,12 +1101,18 @@ enum MissionConfig {
     static let marauderAimScatter: Float = 0.38
     /// Easy to pull off the palace — leave the fight and they forget.
     static let marauderDistractRadius: Float = 130
-    /// Siren when a marauder enters this radius of HQ.
-    static let marauderAlertRadius: Float = 190
-    /// Don't re-blare the siren for this long.
-    static let marauderAlertCooldown: Float = 36
-    /// Intermediate roam waypoint distance from the palace before they commit.
-    static let marauderWaypointSlack: Float = 36
+    /// Wanderer notices the palace (stumble) inside this radius.
+    static let marauderStumbleRadius: Float = 175
+    /// How far a loner can "hear" an ongoing siege and start drifting in.
+    static let marauderGlomSenseRadius: Float = 380
+    /// Jazz cue only once a marauder is this close and actually shooting HQ.
+    static let marauderAlertRadius: Float = 95
+    /// Must keep pressure for this long before the soft cue.
+    static let marauderAlertDwell: Float = 5.5
+    /// Don't re-cue for this long — chill, not a siren loop.
+    static let marauderAlertCooldown: Float = 64
+    /// Intermediate roam waypoint slack.
+    static let marauderWaypointSlack: Float = 42
     /// Bag Bros patrol ring around the palace.
     static let bagBrosPatrolRadius: Float = 52
     static let bagBrosPatrolSlack: Float = 14

@@ -24,6 +24,9 @@ enum MainMenuBuilder {
         checkForUpdates.target = updaterController
         app.addItem(checkForUpdates)
         app.addItem(NSMenuItem.separator())
+        let invite = NSMenuItem(title: "Invite a friend…", action: #selector(AppDelegate.inviteFriend(_:)), keyEquivalent: "")
+        invite.target = target
+        app.addItem(invite)
         let signOut = NSMenuItem(title: "Sign Out…", action: #selector(AppDelegate.signOut(_:)), keyEquivalent: "")
         signOut.target = target
         app.addItem(signOut)
@@ -156,7 +159,7 @@ enum MainMenuBuilder {
         let menu = NSMenu(title: "Friends")
         let entries: [(String?, Selector?, String?)] = [
             ("Add Friend…", #selector(AppDelegate.addFriend(_:)), "f"),
-            ("Get Invite…", #selector(AppDelegate.inviteFriend(_:)), ""),
+            ("Invite a friend…", #selector(AppDelegate.inviteFriend(_:)), ""),
             ("Remove Friend…", #selector(AppDelegate.removeFriend(_:)), ""),
             ("Block…", #selector(AppDelegate.blockFriend(_:)), ""),
             (nil, nil, nil),

@@ -158,10 +158,13 @@ final class VistaStageView: NSView {
         artboardFormat = document.format
         selectedID = document.selectedID
         objectsByID = Dictionary(uniqueKeysWithValues: document.objects.map { ($0.id, $0) })
+        // colorA = sky top, colorB = sky bottom (floor accents reuse the same pair).
+        let skyTop = VistaPalette.nsColor(at: document.colorA)
+        let skyBottom = VistaPalette.nsColor(at: document.colorB)
         let floorStyle = VistaFloorStyle(
             seed: document.floorSeed,
-            colorA: VistaPalette.nsColor(at: document.colorA),
-            colorB: VistaPalette.nsColor(at: document.colorB)
+            colorA: skyTop,
+            colorB: skyBottom
         )
         if document.floor != currentFloor || floorStyle != currentFloorStyle {
             rebuildFloor(document.floor, style: floorStyle)
@@ -173,8 +176,8 @@ final class VistaStageView: NSView {
         let skyImage = VistaSkyGenerator.image(
             kind: document.sky,
             recipe: document.skyRecipe,
-            accentA: floorStyle.colorA,
-            accentB: floorStyle.colorB
+            accentA: skyTop,
+            accentB: skyBottom
         )
         applyAtmosphere(sky: skyImage)
         FloorBuilder.applySkyReflection(to: floorNode, sky: skyImage)
@@ -215,49 +218,57 @@ final class VistaStageView: NSView {
     }
 
     private func applySelectionGlow(_ selected: Bool, to node: SCNNode) {
-        // Never tint the mesh pink — glow is a shell / halo around it.
-        node.enumerateHierarchy { child, _ in
-            guard child.name != "selectHalo", let m = child.geometry?.firstMaterial else { return }
-            m.multiply.contents = NSColor.white
-        }
         node.childNode(withName: "selectHalo", recursively: false)?.removeFromParentNode()
         guard selected else { return }
 
+        // Soft pink rim that follows the mesh: inflate a copy, cull front faces.
+        // Halo is a child of `node` — local space only (never copy the object's world transform).
+        let pink = NSColor(calibratedRed: 1.0, green: 0.4, blue: 0.78, alpha: 1)
         let mat = SCNMaterial()
         mat.lightingModel = .constant
-        mat.diffuse.contents = NSColor(calibratedRed: 1.0, green: 0.45, blue: 0.78, alpha: 1)
-        mat.transparency = 0.38
-        mat.writesToDepthBuffer = false
-        mat.isDoubleSided = true
+        mat.diffuse.contents = pink
+        mat.emission.contents = pink
+        mat.emission.intensity = 1.5
+        mat.transparency = 0.4
         mat.cullMode = .front
+        mat.writesToDepthBuffer = false
+        mat.isDoubleSided = false
 
-        if let source = node.geometry {
-            let haloGeo = source.copy() as? SCNGeometry ?? source
-            haloGeo.materials = [mat]
-            let halo = SCNNode(geometry: haloGeo)
-            halo.name = "selectHalo"
-            halo.scale = SCNVector3(1.1, 1.1, 1.1)
-            halo.renderingOrder = -10
-            node.insertChildNode(halo, at: 0)
-            return
+        let root = SCNNode()
+        root.name = "selectHalo"
+        appendOutlineMeshes(from: node, into: root, material: mat, inflate: 1.05, skipNamed: "selectHalo")
+        node.addChildNode(root)
+    }
+
+    private func appendOutlineMeshes(
+        from source: SCNNode,
+        into parent: SCNNode,
+        material: SCNMaterial,
+        inflate: CGFloat,
+        skipNamed: String
+    ) {
+        if let geo = source.geometry?.copy() as? SCNGeometry {
+            geo.materials = [material]
+            let (minB, maxB) = source.boundingBox
+            let cx = (minB.x + maxB.x) * 0.5
+            let cy = (minB.y + maxB.y) * 0.5
+            let cz = (minB.z + maxB.z) * 0.5
+
+            let outline = SCNNode(geometry: geo)
+            // Expand from bounds center in this node's local space.
+            outline.pivot = SCNMatrix4MakeTranslation(cx, cy, cz)
+            outline.position = SCNVector3(cx, cy, cz)
+            outline.scale = SCNVector3(inflate, inflate, inflate)
+            outline.renderingOrder = -1
+            parent.addChildNode(outline)
         }
 
-        // Hierarchical mesh (banana USDZ) — soft bounding box halo.
-        let (minB, maxB) = node.boundingBox
-        let sx = max(0.2, maxB.x - minB.x) * 1.18
-        let sy = max(0.2, maxB.y - minB.y) * 1.18
-        let sz = max(0.2, maxB.z - minB.z) * 1.18
-        let box = SCNBox(width: CGFloat(sx), height: CGFloat(sy), length: CGFloat(sz), chamferRadius: 0.08)
-        box.materials = [mat]
-        let halo = SCNNode(geometry: box)
-        halo.name = "selectHalo"
-        halo.position = SCNVector3(
-            (minB.x + maxB.x) * 0.5,
-            (minB.y + maxB.y) * 0.5,
-            (minB.z + maxB.z) * 0.5
-        )
-        halo.renderingOrder = -10
-        node.insertChildNode(halo, at: 0)
+        for child in source.childNodes where child.name != skipNamed {
+            let holder = SCNNode()
+            holder.transform = child.transform
+            parent.addChildNode(holder)
+            appendOutlineMeshes(from: child, into: holder, material: material, inflate: inflate, skipNamed: skipNamed)
+        }
     }
 
     func nudgeLook(dx: CGFloat, dy: CGFloat) {
@@ -289,9 +300,16 @@ final class VistaStageView: NSView {
         floorNode?.eulerAngles = SCNVector3(0, floorYaw, 0)
     }
 
+    var cameraDistance: Float {
+        get { orbitDistance }
+        set {
+            orbitDistance = max(4, min(22, newValue))
+            updateCamera()
+        }
+    }
+
     func nudgeOrbitDistance(_ delta: Float) {
-        orbitDistance = max(4, min(22, orbitDistance + delta))
-        updateCamera()
+        cameraDistance = orbitDistance + delta
     }
 
     private func applyAtmosphere(sky: NSImage) {
@@ -382,9 +400,14 @@ final class VistaStageView: NSView {
         if let m = node.geometry?.firstMaterial {
             applyOne(m)
         }
-        node.enumerateChildNodes { child, _ in
-            guard child.name != "selectHalo" else { return }
-            child.geometry?.materials.forEach(applyOne)
+        // Paint mesh children only — never recolor the selectHalo subtree.
+        for child in node.childNodes where child.name != "selectHalo" {
+            if let mats = child.geometry?.materials {
+                mats.forEach(applyOne)
+            }
+            child.enumerateChildNodes { grand, _ in
+                grand.geometry?.materials.forEach(applyOne)
+            }
         }
     }
 

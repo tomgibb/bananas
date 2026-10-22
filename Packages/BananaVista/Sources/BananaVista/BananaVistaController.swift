@@ -19,8 +19,16 @@ public final class BananaVistaController: NSViewController, PluginContentControl
     private var skyPopup: ClassicPopupButton?
     private var formatPopup: ClassicPopupButton?
     private var materialPopup: ClassicPopupButton?
+    private var turnSlider: ClassicSlider?
+    private var turnLabel: ClassicLabel?
+    private var sunSlider: ClassicSlider?
+    private var sunLabel: ClassicLabel?
     private var sizeSlider: ClassicSlider?
     private var sizeLabel: ClassicLabel?
+    private var floorSlider: ClassicSlider?
+    private var floorLabel: ClassicLabel?
+    private var zoomSlider: ClassicSlider?
+    private var zoomLabel: ClassicLabel?
     private var clutView: VistaCLUTView?
     private var previewView: NSImageView?
     private var vibeAButton: NSButton?
@@ -196,7 +204,6 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         stack.translatesAutoresizingMaskIntoConstraints = false
         rail.addSubview(stack)
 
-        // Live thumb (Bryce preview well) + shape shelf (Bryce nano-create)
         let preview = NSImageView()
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.wantsLayer = true
@@ -208,34 +215,6 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         stack.addArrangedSubview(preview)
         preview.widthAnchor.constraint(equalToConstant: 168).isActive = true
         preview.heightAnchor.constraint(equalToConstant: 72).isActive = true
-
-        let nano = NSGridView()
-        nano.rowSpacing = 2
-        nano.columnSpacing = 2
-        nano.xPlacement = .fill
-        nano.yPlacement = .fill
-        let kinds = VistaPrimitiveKind.allCases
-        var row: [NSView] = []
-        for (i, kind) in kinds.enumerated() {
-            let button = VistaShapeButton()
-            button.kind = kind
-            button.toolTip = kind.rawValue.capitalized
-            button.tag = i
-            button.target = self
-            button.action = #selector(addShape(_:))
-            row.append(button)
-            if row.count == 4 || i == kinds.count - 1 {
-                while row.count < 4 {
-                    let pad = NSView()
-                    pad.setContentHuggingPriority(.defaultLow, for: .horizontal)
-                    row.append(pad)
-                }
-                nano.addRow(with: row)
-                row = []
-            }
-        }
-        stack.addArrangedSubview(nano)
-        nano.widthAnchor.constraint(equalToConstant: 168).isActive = true
 
         let padXZ = VistaArrowPad()
         padXZ.artName = "padXZ"
@@ -277,41 +256,6 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         look.widthAnchor.constraint(equalToConstant: 120).isActive = true
         look.heightAnchor.constraint(equalToConstant: 134).isActive = true
 
-        let spheres = NSStackView()
-        spheres.orientation = .horizontal
-        spheres.spacing = 4
-        spheres.alignment = .centerY
-
-        func sphere(art: String, caption: String, drag: @escaping (CGFloat, CGFloat) -> Void) -> VistaArtHit {
-            let hit = VistaArtHit(
-                size: NSSize(width: 32, height: 32),
-                art: art,
-                fallback: "sphere",
-                caption: ""
-            )
-            hit.toolTip = caption
-            hit.onDrag = drag
-            hit.onEnd = { [weak self] in self?.commitLiveEdits() }
-            return hit
-        }
-
-        spheres.addArrangedSubview(sphere(art: "sphereTurn", caption: "Turn") { [weak self] dx, dy in
-            self?.nudgeTurn(dx: dx, dy: dy, live: true)
-        })
-        spheres.addArrangedSubview(sphere(art: "sphereSun", caption: "Sun") { [weak self] dx, dy in
-            self?.nudgeSun(dx: dx, dy: dy, live: true)
-        })
-        spheres.addArrangedSubview(sphere(art: "sphereSize", caption: "Size") { [weak self] dx, _ in
-            self?.nudgeSize(dx: dx, live: true)
-        })
-        spheres.addArrangedSubview(sphere(art: "sphereFloor", caption: "Floor spin") { [weak self] dx, _ in
-            self?.nudgeFloorYaw(dx: dx, live: true)
-        })
-        spheres.addArrangedSubview(sphere(art: "sphereZoom", caption: "Zoom") { [weak self] _, dy in
-            self?.stage.nudgeOrbitDistance(Float(dy) * -0.05)
-        })
-        stack.addArrangedSubview(spheres)
-
         let material = ClassicPopupButton()
         material.isCompact = true
         material.items = VistaMaterialKind.allCases.enumerated().map {
@@ -323,56 +267,87 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         stack.addArrangedSubview(material)
         material.widthAnchor.constraint(equalToConstant: 120).isActive = true
 
-        let sizeRow = NSStackView()
-        sizeRow.orientation = .horizontal
-        sizeRow.spacing = 6
-        sizeRow.alignment = .centerY
-        let slider = ClassicSlider()
-        slider.minValue = 0.2
-        slider.maxValue = 3
-        slider.doubleValue = 1
-        slider.target = self
-        slider.action = #selector(sizeChanged(_:))
-        sizeSlider = slider
-        let value = ClassicLabel("1.0")
-        sizeLabel = value
-        sizeRow.addArrangedSubview(slider)
-        sizeRow.addArrangedSubview(value)
-        stack.addArrangedSubview(sizeRow)
-        slider.widthAnchor.constraint(equalToConstant: 120).isActive = true
-        value.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        func sliderRow(
+            title: String,
+            min: Double,
+            max: Double,
+            value: Double,
+            action: Selector,
+            store: (ClassicSlider, ClassicLabel) -> Void
+        ) {
+            let row = NSStackView()
+            row.orientation = .vertical
+            row.spacing = 2
+            row.alignment = .leading
+            row.addArrangedSubview(ClassicLayout.label(title))
 
-        let vibeRow = NSStackView()
-        vibeRow.orientation = .horizontal
-        vibeRow.spacing = 6
-        vibeRow.alignment = .centerY
-        let vibeLabel = ClassicLayout.label("Vibe")
-        vibeRow.addArrangedSubview(vibeLabel)
-        let aBtn = NSButton(title: "A", target: self, action: #selector(pickVibeA))
-        aBtn.bezelStyle = .smallSquare
-        aBtn.toolTip = "CLUT paints sky/floor color A (when nothing selected)"
-        vibeAButton = aBtn
-        let bBtn = NSButton(title: "B", target: self, action: #selector(pickVibeB))
-        bBtn.bezelStyle = .smallSquare
-        bBtn.toolTip = "CLUT paints sky/floor color B (when nothing selected)"
-        vibeBButton = bBtn
-        vibeRow.addArrangedSubview(aBtn)
-        vibeRow.addArrangedSubview(bBtn)
-        aBtn.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        aBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
-        bBtn.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        bBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
-        stack.addArrangedSubview(vibeRow)
+            let controls = NSStackView()
+            controls.orientation = .horizontal
+            controls.spacing = 6
+            controls.alignment = .centerY
+            let slider = ClassicSlider()
+            slider.minValue = min
+            slider.maxValue = max
+            slider.doubleValue = value
+            slider.target = self
+            slider.action = action
+            let label = ClassicLabel(String(format: "%.1f", value))
+            controls.addArrangedSubview(slider)
+            controls.addArrangedSubview(label)
+            slider.widthAnchor.constraint(equalToConstant: 120).isActive = true
+            label.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            row.addArrangedSubview(controls)
+            stack.addArrangedSubview(row)
+            store(slider, label)
+        }
+
+        sliderRow(title: "Turn", min: -180, max: 180, value: 0, action: #selector(turnChanged(_:))) {
+            turnSlider = $0; turnLabel = $1
+        }
+        sliderRow(title: "Sun", min: -180, max: 180, value: 40, action: #selector(sunChanged(_:))) {
+            sunSlider = $0; sunLabel = $1
+        }
+        sliderRow(title: "Size", min: 0.2, max: 3, value: 1, action: #selector(sizeChanged(_:))) {
+            sizeSlider = $0; sizeLabel = $1
+        }
+        sliderRow(title: "Floor", min: -180, max: 180, value: 0, action: #selector(floorYawChanged(_:))) {
+            floorSlider = $0; floorLabel = $1
+        }
+        sliderRow(title: "Zoom", min: 4, max: 22, value: 9, action: #selector(zoomChanged(_:))) {
+            zoomSlider = $0; zoomLabel = $1
+        }
 
         let clut = VistaCLUTView()
         clut.onPick = { [weak self] index in
             self?.paintColor(index)
         }
-        clut.toolTip = "With a shape selected: paint it. With nothing selected: seed vibe A/B for sky + floor."
+        clut.toolTip = "Selected shape → paint shape. Or click Top / Bottom, then a cell for the sky gradient."
         clutView = clut
         stack.addArrangedSubview(clut)
         clut.widthAnchor.constraint(equalToConstant: min(168, clut.intrinsicContentSize.width)).isActive = true
         clut.heightAnchor.constraint(equalToConstant: clut.intrinsicContentSize.height).isActive = true
+
+        // Sky gradient stops — Top / Bottom. Floor accents follow Top only.
+        let vibeRow = NSStackView()
+        vibeRow.orientation = .horizontal
+        vibeRow.spacing = 6
+        vibeRow.alignment = .centerY
+        vibeRow.addArrangedSubview(ClassicLayout.label("Sky"))
+        let topBtn = NSButton(title: "Top", target: self, action: #selector(pickVibeA))
+        topBtn.bezelStyle = .smallSquare
+        topBtn.toolTip = "Sky top (also tints the floor). Next CLUT click sets this stop."
+        vibeAButton = topBtn
+        let bottomBtn = NSButton(title: "Bottom", target: self, action: #selector(pickVibeB))
+        bottomBtn.bezelStyle = .smallSquare
+        bottomBtn.toolTip = "Sky bottom / horizon only. Next CLUT click sets this stop."
+        vibeBButton = bottomBtn
+        vibeRow.addArrangedSubview(topBtn)
+        vibeRow.addArrangedSubview(bottomBtn)
+        topBtn.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        topBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        bottomBtn.widthAnchor.constraint(equalToConstant: 56).isActive = true
+        bottomBtn.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        stack.addArrangedSubview(vibeRow)
 
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: rail.leadingAnchor, constant: 8),
@@ -423,11 +398,46 @@ public final class BananaVistaController: NSViewController, PluginContentControl
         persistAndRefresh()
     }
 
+    @objc private func turnChanged(_ sender: ClassicSlider) {
+        guard !updatingControls else { return }
+        let degrees = Float(sender.doubleValue)
+        turnLabel?.stringValue = String(format: "%.0f", sender.doubleValue)
+        if document.selectedID == nil {
+            document.floorYaw = degrees * (.pi / 180)
+            pushFloorLive()
+            commitLiveEdits()
+        } else {
+            document.updateSelected { $0.rotationDegrees.y = degrees }
+            persistAndRefresh()
+        }
+    }
+
+    @objc private func sunChanged(_ sender: ClassicSlider) {
+        guard !updatingControls else { return }
+        document.sunYaw = Float(sender.doubleValue) * (.pi / 180)
+        sunLabel?.stringValue = String(format: "%.0f", sender.doubleValue)
+        persistAndRefresh()
+    }
+
     @objc private func sizeChanged(_ sender: ClassicSlider) {
         guard !updatingControls else { return }
         document.updateSelected { $0.scale = Float(sender.doubleValue) }
         sizeLabel?.stringValue = String(format: "%.1f", sender.doubleValue)
         persistAndRefresh()
+    }
+
+    @objc private func floorYawChanged(_ sender: ClassicSlider) {
+        guard !updatingControls else { return }
+        document.floorYaw = Float(sender.doubleValue) * (.pi / 180)
+        floorLabel?.stringValue = String(format: "%.0f", sender.doubleValue)
+        pushFloorLive()
+        commitLiveEdits()
+    }
+
+    @objc private func zoomChanged(_ sender: ClassicSlider) {
+        guard !updatingControls else { return }
+        stage.cameraDistance = Float(sender.doubleValue)
+        zoomLabel?.stringValue = String(format: "%.1f", sender.doubleValue)
     }
 
     private func paintColor(_ index: Int) {

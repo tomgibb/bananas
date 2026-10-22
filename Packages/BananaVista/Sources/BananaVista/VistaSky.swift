@@ -100,6 +100,8 @@ enum VistaSkyGenerator {
         case .liquid:
             return poolsuiteSky(recipe: recipe, accentA: a, accentB: b, size: size)
         case .dusk:
+            // softGradient angle 90 runs bottom→top; SceneKit sky maps image top toward horizon,
+            // so a (Top) at loc 0 and b (Bottom) at loc 1 = sky top → sky bottom.
             return softGradient(
                 stops: [
                     (a.blended(withFraction: 0.55, of: .black) ?? a, 0),
@@ -114,7 +116,7 @@ enum VistaSkyGenerator {
         case .noon:
             return softGradient(
                 stops: [
-                    (b.blended(withFraction: 0.2, of: .white) ?? b, 0),
+                    (a.blended(withFraction: 0.2, of: .white) ?? a, 0),
                     (NSColor(calibratedWhite: 0.95, alpha: 1), 0.5),
                     (b, 1),
                 ],
@@ -133,7 +135,7 @@ enum VistaSkyGenerator {
                 sun: false,
                 stars: true
             )
-        case .neonHorizon: // Pool Pink — vibe colors drive the wash
+        case .neonHorizon: // Top (a) → Bottom (b)
             return softGradient(
                 stops: [
                     (a, 0),
@@ -145,24 +147,24 @@ enum VistaSkyGenerator {
                 sun: true,
                 sunColor: rgb(1.0, 0.9, 0.7)
             )
-        case .acidWash: // Coral leisure
+        case .acidWash:
             return softGradient(
                 stops: [
-                    (b, 0),
-                    (a, 0.48),
-                    (a.blended(withFraction: 0.35, of: .white) ?? a, 0.7),
+                    (a, 0),
+                    (a.blended(withFraction: 0.35, of: .white) ?? a, 0.3),
+                    (b, 0.52),
                     (b.blended(withFraction: 0.2, of: .black) ?? b, 1),
                 ],
                 size: size,
                 sun: true,
                 sunColor: a.blended(withFraction: 0.4, of: .white) ?? a
             )
-        case .chromeVoid: // Soft haze / mist
+        case .chromeVoid:
             return softGradient(
                 stops: [
-                    (b.blended(withFraction: 0.35, of: .white) ?? b, 0),
+                    (a.blended(withFraction: 0.35, of: .white) ?? a, 0),
                     (NSColor(calibratedWhite: 0.92, alpha: 1), 0.5),
-                    (a.blended(withFraction: 0.4, of: .white) ?? a, 1),
+                    (b.blended(withFraction: 0.4, of: .white) ?? b, 1),
                 ],
                 size: size,
                 sun: false
