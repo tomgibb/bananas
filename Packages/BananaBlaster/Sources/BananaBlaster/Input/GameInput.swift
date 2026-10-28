@@ -37,6 +37,8 @@ struct GameInputState {
     var menuDownPressed = false
     /// H — toggle full-screen command help (works while paused).
     var helpPressed = false
+    /// Esc edge — intro skip (pause still toggles in `noteKeyDown`).
+    var escapePressed = false
     /// V — toggle wing command menu (works while paused).
     var wingMenuPressed = false
     /// Wing menu navigation (edge).
@@ -196,6 +198,7 @@ final class GameInput {
             edgeKeys.contains(UInt16(kVK_DownArrow))
             || edgeKeys.contains(UInt16(kVK_ANSI_S))
         state.helpPressed = edgeKeys.contains(UInt16(kVK_ANSI_H))
+        state.escapePressed = edgeKeys.contains(UInt16(kVK_Escape))
         state.wingMenuPressed = edgeKeys.contains(UInt16(kVK_ANSI_V))
         // Up/down arrows move the list while it is open; numpad 8/2 always do.
         state.wingMenuUpPressed =
@@ -257,6 +260,7 @@ final class GameInput {
         state.menuUpPressed = false
         state.menuDownPressed = false
         state.helpPressed = false
+        state.escapePressed = false
         state.wingMenuPressed = false
         state.wingMenuUpPressed = false
         state.wingMenuDownPressed = false

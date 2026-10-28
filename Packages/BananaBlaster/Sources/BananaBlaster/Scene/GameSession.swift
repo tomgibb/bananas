@@ -112,6 +112,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     private(set) var paused = false
     /// Full-screen command reference (H). Forces pause while open.
     private(set) var showHelp = false
+    /// Comic briefing over the live moon. Forces pause while open.
+    private(set) var showIntro = false
+    /// 0…4 while `showIntro` is on.
+    private(set) var introStep = 0
     /// Wing order menu (V). Non-blocking overlay — game keeps running.
     private(set) var wingMenuOpen = false
     /// Highlighted row in the wing menu (not applied until Return / 1–5).
@@ -121,6 +125,8 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
     /// True after the current towers/base order has seen a target near the player.
     /// Distant pads no longer keep a finished fight stuck on that order.
     private var wingOrderEngaged = false
+    /// A wing peon took enemy fire while scavenging — drop to Attack Units next frame.
+    private var wingPeonHit = false
     private(set) var heading: Float = 0
     private(set) var radarBlips: [RadarBlip] = []
     /// Alive enemy bases — always on radar (rim-clamped when far).
@@ -790,10 +796,13 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         speed = 0
         paused = false
         showHelp = false
+        showIntro = false
+        introStep = 0
         wingMenuOpen = false
         wingMenuCursor = .units
         wingOrder = .units
         wingOrderEngaged = false
+        wingPeonHit = false
         buildMenuOpen = false
         buildMenuPreview = nil
         buildMenuPreviewSpins = []
@@ -914,6 +923,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         loadAnnounceOnly = false
         // Caches make a synchronous rebuild cheap after the first Instant Action.
         buildScene()
+        maybeBeginIntro()
     }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
@@ -927,7 +937,10 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         let frame = input.beginFrame(arrowsForWingMenu: wingMenuOpen && !showHelp)
 
-        if missionState == .playing, frame.helpPressed {
+        var releasedIntroPause = false
+        if showIntro {
+            handleIntroInput(frame, releasedPause: &releasedIntroPause)
+        } else if missionState == .playing, frame.helpPressed {
             if showHelp {
                 showHelp = false
                 input.setPaused(false)
@@ -949,7 +962,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
         // Wing menu is non-blocking — game keeps running underneath.
         var escClosedWingMenu = false
-        if missionState == .playing, frame.wingMenuPressed, !isWrecked, controlMode != .cave, !showHelp {
+        if missionState == .playing, frame.wingMenuPressed, !isWrecked, controlMode != .cave, !showHelp, !showIntro {
             if wingMenuOpen {
                 wingMenuOpen = false
             } else if !buildMenuOpen, !paused {
@@ -990,7 +1003,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             }
         }
 
-        let wantPause = (frame.paused && !escClosedWingMenu) || showHelp
+        let wantPause = (frame.paused && !escClosedWingMenu && !releasedIntroPause) || showHelp || showIntro
         if wantPause && !paused {
             input.clearHeld()
             velocityXZ = .zero
@@ -1024,7 +1037,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             return
         }
 
-        if frame.buildMenuPressed, !isWrecked, controlMode != .cave, !showHelp {
+        if frame.buildMenuPressed, !isWrecked, controlMode != .cave, !showHelp, !showIntro {
             if buildMenuOpen {
                 closeBuildMenu()
             } else if !paused {
@@ -1283,6 +1296,52 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         deployGarrison()
     }
 
+    private func maybeBeginIntro() {
+        showIntro = true
+        introStep = 0
+        showHelp = false
+        wingMenuOpen = false
+        paused = true
+        input.setPaused(true)
+        input.releaseMouse()
+        input.clearHeld()
+        velocityXZ = .zero
+        speed = 0
+        grenadeCharge = 0
+        grenadeMarker.isHidden = true
+    }
+
+    private func handleIntroInput(_ frame: GameInputState, releasedPause: inout Bool) {
+        if frame.helpPressed {
+            finishIntro()
+            showHelp = true
+            input.setPaused(true)
+            input.clearHeld()
+            velocityXZ = .zero
+            speed = 0
+            grenadeCharge = 0
+            grenadeMarker.isHidden = true
+        } else if frame.startPressed {
+            if introStep + 1 >= IntroBriefing.cardCount {
+                finishIntro()
+                releasedPause = true
+            } else {
+                introStep += 1
+            }
+        } else if frame.escapePressed {
+            finishIntro()
+            releasedPause = true
+        }
+    }
+
+    private func finishIntro() {
+        showIntro = false
+        introStep = 0
+        if !showHelp {
+            input.setPaused(false)
+        }
+    }
+
     private func beginInstantActionLoad() {
         if Self.assetsWarmed {
             // Second Instant Action in-process — skip the briefing.
@@ -1302,6 +1361,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             warmMothership()
             warmSignalCannon()
             deployGarrison()
+            maybeBeginIntro()
             return
         }
 
@@ -1350,6 +1410,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             loadingLine = ""
             loadingFrac = 0
             loadingDoneSteps = []
+            maybeBeginIntro()
             return
         }
 
@@ -1829,6 +1890,9 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
             isTheBomb: kind == .theBomb && faction == .friendly,
             bombPower: 1
         ))
+        if kind == .durian, faction == .enemy {
+            BaseBuilder.attachDurianFlipSpot(to: node, spawnScale: spawnScale)
+        }
     }
 
     private func addSky(to camera: SCNNode) {
@@ -5218,9 +5282,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 }
                 if ropeHit {
                     if projectiles[pi].kind == .zombie {
-                        if units[ui].faction == .enemy,
-                           units[ui].role == .tank || units[ui].role == .hover
-                        {
+                        if zombieCanConvert(ui, at: a) {
                             convertUnit(ui)
                         } else {
                             spawnHitSpark(at: a)
@@ -5314,6 +5376,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                         )
                     } else {
                         units[ui].health -= dmg * (units[ui].role == .recycler ? 0.85 : 1)
+                        noteWingPeonHit(units[ui])
                         spawnHitSpark(at: bolt)
                         if units[ui].health <= 0 {
                             killUnit(ui)
@@ -5567,6 +5630,18 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         }
     }
 
+    /// Flip bolt: other fruit convert on body hit. Durians only convert on the crown dot.
+    private func zombieCanConvert(_ ui: Int, at bolt: SIMD3<Float>) -> Bool {
+        guard units[ui].alive, units[ui].faction == .enemy else { return false }
+        guard units[ui].role == .tank || units[ui].role == .hover else { return false }
+        guard units[ui].fruit == .durian else { return true }
+        guard let spot = BaseBuilder.durianFlipSpot(on: units[ui].node), !spot.isHidden else {
+            return false
+        }
+        let r = MissionConfig.durianFlipSpotHitRadius
+        return distance_squared(bolt, spot.simdWorldPosition) < r * r
+    }
+
     /// Flip an enemy fruit tank/hover onto the player's team — no kill, no scrap.
     private func convertUnit(_ ui: Int) {
         guard units[ui].alive, units[ui].faction == .enemy else { return }
@@ -5584,6 +5659,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         // Charge only spends on a successful convert.
         zombieCharges = max(0, zombieCharges - 1)
         zombieCool = MissionConfig.zombieCooldown
+        BaseBuilder.hideDurianFlipSpot(on: units[ui].node)
         applyZombieWash(to: units[ui].node)
         spawnHitSpark(at: unitHitCenter(units[ui]))
         shake = max(shake, 0.25)
@@ -5597,6 +5673,11 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         let sick = NSColor(calibratedRed: 0.35, green: 0.85, blue: 0.28, alpha: 1)
         let multiply = NSColor(calibratedRed: 0.55, green: 0.95, blue: 0.45, alpha: 1)
         root.enumerateHierarchy { node, _ in
+            if node.name == BaseBuilder.durianFlipSpotName
+                || node.parent?.name == BaseBuilder.durianFlipSpotName
+            {
+                return
+            }
             guard let geo = node.geometry else { return }
             guard let copyGeo = geo.copy() as? SCNGeometry else { return }
             var mats: [SCNMaterial] = []
@@ -5856,14 +5937,32 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
         wingOrder = wingMenuCursor
         wingMenuOpen = false
         wingOrderEngaged = false
+        wingPeonHit = false
         if wingOrder == .regroup {
             bannerOverlay = "WING: REGROUP"
             bannerTimer = 1.6
         }
     }
 
+    /// Friendly tank / hover that follows V-menu orders (not palace furniture or scrap craft).
+    private func unitObeysWing(_ u: UnitState) -> Bool {
+        guard u.alive, u.faction == .friendly else { return false }
+        if u.isBagBros || u.fruit == .bagBros { return false }
+        if u.isScrapMothership || u.fruit == .mothership { return false }
+        if u.isTheBomb || u.fruit == .theBomb { return false }
+        return u.role == .tank || u.role == .hover
+    }
+
+    private func noteWingPeonHit(_ u: UnitState) {
+        if unitObeysWing(u) {
+            wingPeonHit = true
+        }
+    }
+
     /// Drop towers/base once this fight's targets are gone. Other pads still have them,
     /// and that used to leave the wing stuck on an order with nothing to shoot.
+    /// Scavenge drops when the field is empty or a peon is hit; regroup drops when
+    /// every peon has closed on the banana.
     private func refreshWingOrderFallback() {
         guard wingOrder != .units else { return }
         let player = playerFocusPosition
@@ -5891,12 +5990,20 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                 $0.alive && $0.faction == .enemy && $0.role == .recycler
             }
             guard wingOrderEngaged || !anyLeft else { return }
-        case .scavenge, .regroup:
-            // Standing orders — stay set until the player picks something else.
-            return
+        case .scavenge:
+            guard scrapPickups.isEmpty || wingPeonHit else { return }
+        case .regroup:
+            let rally: Float = 11
+            let stillOut = units.contains { u in
+                guard unitObeysWing(u) else { return false }
+                let p = u.node.simdPosition
+                return length(SIMD2(p.x - player.x, p.z - player.z)) > rally
+            }
+            guard !stillOut else { return }
         }
         wingOrder = .units
         wingOrderEngaged = false
+        wingPeonHit = false
         if !wingMenuOpen {
             wingMenuCursor = .units
         }
@@ -9784,6 +9891,7 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
                     }
                     let falloff = 1 - d / blast
                     units[ui].health -= damage * (0.4 + 0.4 * falloff) * (units[ui].role == .recycler ? 0.7 : 1)
+                    noteWingPeonHit(units[ui])
                     spawnHitSpark(at: c)
                     if units[ui].health <= 0 {
                         killUnit(ui)

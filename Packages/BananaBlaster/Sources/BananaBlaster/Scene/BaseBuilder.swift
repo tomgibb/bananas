@@ -524,6 +524,73 @@ enum BaseBuilder {
         (0..<4).compactMap { root.childNode(withName: "sniperOrb\($0)", recursively: true) }
     }
 
+    static let durianFlipSpotName = "durianFlipSpot"
+
+    /// Sick-green crown dot — only this converts an enemy durian.
+    static func attachDurianFlipSpot(to root: SCNNode, spawnScale: Float) {
+        root.childNode(withName: durianFlipSpotName, recursively: true)?.removeFromParentNode()
+
+        let (minB, maxB) = root.boundingBox
+        let midX = (minB.x + maxB.x) * 0.5
+        let midZ = (minB.z + maxB.z) * 0.5
+        let height = max(0.2, maxB.y - minB.y)
+        let depth = max(0.2, maxB.z - minB.z)
+        let local = SCNVector3(
+            midX,
+            minB.y + height * 0.82,
+            midZ + depth * 0.18
+        )
+
+        let worldR = MissionConfig.durianFlipSpotWorldRadius
+        let localR = CGFloat(worldR / max(0.01, spawnScale))
+        let glow = NSColor(calibratedRed: 0.35, green: 1.0, blue: 0.28, alpha: 1)
+
+        let pod = SCNNode()
+        pod.name = durianFlipSpotName
+        pod.position = local
+
+        let core = SCNSphere(radius: localR)
+        core.segmentCount = 10
+        let coreMat = SCNMaterial()
+        coreMat.lightingModel = .constant
+        coreMat.diffuse.contents = glow
+        coreMat.emission.contents = glow
+        coreMat.emission.intensity = 1.7
+        core.materials = [coreMat]
+        pod.addChildNode(SCNNode(geometry: core))
+
+        let halo = SCNSphere(radius: localR * 1.45)
+        halo.segmentCount = 8
+        let haloMat = SCNMaterial()
+        haloMat.lightingModel = .constant
+        haloMat.diffuse.contents = glow.withAlphaComponent(0.28)
+        haloMat.emission.contents = glow
+        haloMat.emission.intensity = 0.7
+        haloMat.transparency = 0.62
+        haloMat.writesToDepthBuffer = false
+        halo.materials = [haloMat]
+        pod.addChildNode(SCNNode(geometry: halo))
+
+        root.addChildNode(pod)
+        pod.runAction(
+            .repeatForever(.sequence([
+                .scale(to: 1.2, duration: 0.42),
+                .scale(to: 0.86, duration: 0.42),
+            ])),
+            forKey: "flipSpotPulse"
+        )
+    }
+
+    static func durianFlipSpot(on root: SCNNode) -> SCNNode? {
+        root.childNode(withName: durianFlipSpotName, recursively: true)
+    }
+
+    static func hideDurianFlipSpot(on root: SCNNode) {
+        guard let spot = durianFlipSpot(on: root) else { return }
+        spot.removeAllActions()
+        spot.isHidden = true
+    }
+
     /// Theme the Meshy disco starship, attach turret/accents, idle bob.
     private static func finishImportedMothership(
         _ root: SCNNode,
@@ -1455,6 +1522,10 @@ enum MissionConfig {
     static let zombieChargesStart: Int = 3
     static let zombieSpeed: Float = 50
     static let zombieLife: Float = 1.6
+    /// Visible flip-spot on enemy durians (world size; local radius is divided by spawn scale).
+    static var durianFlipSpotWorldRadius: Float = 0.52
+    /// World hit slop around the durian flip-spot. Body graze does not convert.
+    static var durianFlipSpotHitRadius: Float = 1.05
     /// Radio chatter while the inbound countdown runs. `{n}` → 5…1.
     static var airstrikeInboundCallsign = "BASEPLATE TO BANANA ONE. COMING IN HOT IN {n}"
     static let airstrikeBombs: Int = 5

@@ -478,7 +478,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard section.metadata.id != excluding,
                       let item = section.items.first
                 else { return nil }
-                return PluginLaunch(id: section.metadata.id, title: item.title, action: item.action)
+                return PluginLaunch(
+                    id: section.metadata.id,
+                    title: item.title,
+                    summary: section.metadata.summary,
+                    action: item.action
+                )
             }
         }
         for plugin in BuiltInPlugins.make() {

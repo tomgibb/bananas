@@ -10,6 +10,7 @@ final class ControlStripController {
     private let defaults: PluginDefaults
     private let onShowFriends: () -> Void
     private let launchesProvider: () -> [PluginLaunch]
+    private let onExpandToPalette: () -> Void
 
     private var panel: NSPanel?
     private let stripView = ControlStripView()
@@ -20,14 +21,19 @@ final class ControlStripController {
     /// True when a faceplate PNG is bundled and the strip can appear.
     var canShow: Bool { ControlStripArt.hasStripPlate }
 
+    /// True when the strip panel is on screen.
+    var isVisible: Bool { panel?.isVisible == true }
+
     init(
         defaults: PluginDefaults,
         onShowFriends: @escaping () -> Void,
-        launchesProvider: @escaping () -> [PluginLaunch]
+        launchesProvider: @escaping () -> [PluginLaunch],
+        onExpandToPalette: @escaping () -> Void
     ) {
         self.defaults = defaults
         self.onShowFriends = onShowFriends
         self.launchesProvider = launchesProvider
+        self.onExpandToPalette = onExpandToPalette
 
         stripView.onActivateButton = { [weak self] id in
             self?.activate(id)
@@ -129,7 +135,13 @@ final class ControlStripController {
         case .friends:
             onShowFriends()
         case .handle:
-            toggleCollapsed()
+            if stripView.isCollapsed {
+                toggleCollapsed()
+            } else if NSEvent.modifierFlags.contains(.option) {
+                toggleCollapsed()
+            } else {
+                onExpandToPalette()
+            }
         default:
             launchesByID[id.rawValue]?.action()
         }

@@ -13,6 +13,10 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
     var onFrameChanged: (() -> Void)?
     /// When true, resize/move callbacks are ignored (programmatic frame setup).
     var suppressFrameCallbacks = false
+    /// When set, Classic collapse calls this instead of windowshade if it returns `true`.
+    var onCollapse: (() -> Bool)? {
+        didSet { applyCollapseHook() }
+    }
 
     private var isRestyling = false
     private let minContentSize: NSSize
@@ -110,6 +114,7 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
         oldWindow.close()
         isRestyling = false
         applyTitleAvatar()
+        applyCollapseHook()
     }
 
     func setTitleAvatar(image: NSImage?, initials: String) {
@@ -121,6 +126,10 @@ final class AppWindowController: NSWindowController, NSWindowDelegate {
     func setFrameAutosaveName(_ name: String) {
         storedFrameAutosaveName = name
         window?.setFrameAutosaveName(name)
+    }
+
+    private func applyCollapseHook() {
+        (window as? ClassicWindow)?.onCollapse = onCollapse
     }
 
     private func applyTitleAvatar() {

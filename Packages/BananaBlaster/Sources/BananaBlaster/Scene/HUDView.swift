@@ -13,6 +13,10 @@ final class HUDView: NSView {
     var paused = false
     /// Full-screen command reference (H).
     var showHelp = false
+    /// Comic briefing (paused over the live moon).
+    var showIntro = false
+    /// 0…4 while `showIntro` is on.
+    var introStep = 0
     /// Wing order menu (V).
     var wingMenuOpen = false
     /// Highlighted row while the wing menu is open.
@@ -215,6 +219,10 @@ final class HUDView: NSView {
         }
         if showHelp {
             drawHelpOverlay(w: w, h: h)
+            return
+        }
+        if showIntro {
+            drawIntroBriefing(w: w, h: h)
             return
         }
         if controlModeName == "cave" {
@@ -497,6 +505,86 @@ final class HUDView: NSView {
         let ta = textAttrs(size: HUDTheme.labelSize, color: peelTextDim)
         let ts = (tip as NSString).size(withAttributes: ta)
         drawHUDLabel(tip, at: NSPoint(x: (w - ts.width) * 0.5, y: h * 0.11), attrs: ta)
+    }
+
+    /// Comic cards — moon stays visible under the wash.
+    private func drawIntroBriefing(w: CGFloat, h: CGFloat) {
+        drawHalftoneWash(w: w, h: h, washAlpha: 0.72)
+        let card = IntroBriefing.card(at: introStep)
+
+        let titleH = Self.halftoneTitleLineHeight(viewHeight: h) * 0.52
+        var titleY = h * 0.78
+        for line in card.titleLines {
+            drawHalftoneText(
+                line,
+                center: NSPoint(x: w * 0.5, y: titleY),
+                height: titleH,
+                color: peel
+            )
+            titleY -= titleH * 1.12
+        }
+
+        let bodyMaxW = w - 48
+        var bodyY = titleY - 6
+        let bodyAttrs = textAttrs(size: IntroBriefing.bodySize, color: peelText)
+        let bodyLineH: CGFloat = IntroBriefing.bodySize + 6
+        for line in card.body {
+            let wrapped = wrapToWidth(line, attrs: bodyAttrs, maxWidth: bodyMaxW)
+            for part in wrapped {
+                let size = (part as NSString).size(withAttributes: bodyAttrs)
+                drawHUDLabel(
+                    part,
+                    at: NSPoint(x: (w - size.width) * 0.5, y: bodyY),
+                    attrs: bodyAttrs
+                )
+                bodyY -= bodyLineH
+            }
+            bodyY -= 6
+        }
+
+        drawIntroStepDots(w: w, y: h * 0.16)
+        drawCenteredPrompt(IntroBriefing.footer(for: introStep), y: h * 0.07, color: peelText)
+    }
+
+    private func drawIntroStepDots(w: CGFloat, y: CGFloat) {
+        let gap: CGFloat = 22
+        let attrsCurrent = textAttrs(size: 16, color: peelText)
+        let attrsIdle = textAttrs(size: 16, color: peelTextDim)
+        let labels = (0..<IntroBriefing.cardCount).map { "\($0 + 1)" }
+        let widths = labels.enumerated().map { index, text -> CGFloat in
+            let attrs = index == introStep ? attrsCurrent : attrsIdle
+            return (text as NSString).size(withAttributes: attrs).width
+        }
+        let total = widths.reduce(0, +) + gap * CGFloat(max(0, labels.count - 1))
+        var x = (w - total) * 0.5
+        for (index, text) in labels.enumerated() {
+            let attrs = index == introStep ? attrsCurrent : attrsIdle
+            drawHUDLabel(text, at: NSPoint(x: x, y: y), attrs: attrs)
+            x += widths[index] + gap
+        }
+    }
+
+    private func wrapToWidth(
+        _ text: String,
+        attrs: [NSAttributedString.Key: Any],
+        maxWidth: CGFloat
+    ) -> [String] {
+        if (text as NSString).size(withAttributes: attrs).width <= maxWidth {
+            return [text]
+        }
+        var lines: [String] = []
+        var current = ""
+        for word in text.split(separator: " ") {
+            let next = current.isEmpty ? String(word) : current + " " + word
+            if (next as NSString).size(withAttributes: attrs).width <= maxWidth {
+                current = next
+            } else {
+                if !current.isEmpty { lines.append(current) }
+                current = String(word)
+            }
+        }
+        if !current.isEmpty { lines.append(current) }
+        return lines.isEmpty ? [text] : lines
     }
 
     /// Shared title / win / lose lettering — dense peel dots over a black underlay.

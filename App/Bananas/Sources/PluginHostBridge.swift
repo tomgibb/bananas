@@ -92,7 +92,8 @@ final class PluginHostBridge: PluginHost {
         autosaveName: String,
         contentAspectRatio: NSSize?,
         isResizable: Bool,
-        onDidClose: (() -> Void)?
+        onDidClose: (() -> Void)?,
+        onCollapse: (() -> Bool)?
     ) {
         let key = windowKey(pluginID: pluginID, autosaveName: autosaveName)
         if let existing = pluginWindows[key] {
@@ -111,6 +112,7 @@ final class PluginHostBridge: PluginHost {
             contentAspectRatio: contentAspectRatio,
             isResizable: isResizable
         )
+        window.onCollapse = onCollapse
         // Restore before enabling autosave (same order as conversation windows).
         // Classic borderless windows do not always autosave on their own — we
         // explicitly save on frame changes and on close.

@@ -155,7 +155,7 @@ final class ControlStripView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         if let id = hotspot(at: point) {
             if id == .handle {
-                toolTip = isCollapsed ? "Open BananaPeel" : "Close BananaPeel"
+                toolTip = isCollapsed ? "Open BananaControlStrip" : "Show Bananas"
             } else {
                 toolTip = buttonTitles[id.rawValue] ?? id.displayName
             }

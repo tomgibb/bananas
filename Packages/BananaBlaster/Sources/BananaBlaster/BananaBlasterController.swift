@@ -99,6 +99,7 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     }
 
     @objc private func handleClick() {
+        guard session?.showIntro != true else { return }
         session?.input.captureMouse()
         hud?.showClickHint = false
         hud?.needsDisplay = true
@@ -179,10 +180,15 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         hud.gunOverheated = session.gunOverheated
         hud.paused = session.paused
         hud.showHelp = session.showHelp
+        hud.showIntro = session.showIntro
+        hud.introStep = session.introStep
         hud.wingMenuOpen = session.wingMenuOpen
         hud.wingMenuCursor = session.wingMenuCursor
         hud.wingOrder = session.wingOrder
-        hud.showClickHint = !session.input.state.mouseCaptured && !session.paused && session.missionState == .playing
+        hud.showClickHint = !session.input.state.mouseCaptured
+            && !session.paused
+            && !session.showIntro
+            && session.missionState == .playing
         hud.cockpit = session.cameraMode == .cockpit
         hud.heading = session.heading
         hud.score = session.score
@@ -427,6 +433,7 @@ private struct HUDPicture: Equatable {
         add(hud.gunOverheated ? "hot" : "cool")
         add(hud.paused ? "pause" : "run")
         add(hud.showHelp ? "help" : "")
+        add(hud.showIntro ? "intro\(hud.introStep)" : "")
         add(hud.wingMenuOpen ? "wing" : "")
         add("wc\(hud.wingMenuCursor.rawValue)")
         add("wo\(hud.wingOrder.rawValue)")

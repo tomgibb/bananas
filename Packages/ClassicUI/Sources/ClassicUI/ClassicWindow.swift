@@ -11,6 +11,9 @@ public final class ClassicWindow: NSWindow {
         didSet { chrome.growBox.bodyAspectRatio = bodyAspectRatio }
     }
 
+    /// When this returns `true`, the collapse widget skips windowshade.
+    public var onCollapse: (() -> Bool)?
+
     /// Fixed-size windows drop the grow box and zoom box, and ignore `zoom(_:)`.
     /// Collapse stays — Platinum kept it on windows that could not be resized.
     public var isUserResizable = true {
@@ -188,6 +191,7 @@ public final class ClassicWindow: NSWindow {
     }
 
     @objc public func toggleWindowShade() {
+        if onCollapse?() == true { return }
         if isShaded {
             chrome.setShaded(false)
             if let unshadedFrame {

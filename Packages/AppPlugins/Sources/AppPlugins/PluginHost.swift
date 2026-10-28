@@ -34,6 +34,8 @@ public protocol PluginHost: AnyObject {
     /// - Parameter contentAspectRatio: When set (e.g. `1×1`), keep the body at that aspect while resizing.
     /// - Parameter isResizable: When false, the window is pinned to `contentSize` and loses its
     ///   grow box / zoom box. Only the position is restored from the autosaved frame.
+    /// - Parameter onCollapse: When set, the Classic collapse widget calls this instead of
+    ///   windowshade if it returns `true`.
     func presentWindow(
         pluginID: String,
         title: String,
@@ -43,7 +45,8 @@ public protocol PluginHost: AnyObject {
         autosaveName: String,
         contentAspectRatio: NSSize?,
         isResizable: Bool,
-        onDidClose: (() -> Void)?
+        onDidClose: (() -> Void)?,
+        onCollapse: (() -> Bool)?
     )
 
     func dismissWindow(pluginID: String, autosaveName: String)
@@ -115,7 +118,8 @@ public extension PluginHost {
             autosaveName: autosaveName,
             contentAspectRatio: nil,
             isResizable: isResizable,
-            onDidClose: nil
+            onDidClose: nil,
+            onCollapse: nil
         )
     }
 
@@ -127,7 +131,8 @@ public extension PluginHost {
         minSize: NSSize,
         autosaveName: String,
         isResizable: Bool = true,
-        onDidClose: (() -> Void)?
+        onDidClose: (() -> Void)?,
+        onCollapse: (() -> Bool)? = nil
     ) {
         presentWindow(
             pluginID: pluginID,
@@ -138,7 +143,8 @@ public extension PluginHost {
             autosaveName: autosaveName,
             contentAspectRatio: nil,
             isResizable: isResizable,
-            onDidClose: onDidClose
+            onDidClose: onDidClose,
+            onCollapse: onCollapse
         )
     }
 
@@ -161,7 +167,8 @@ public extension PluginHost {
             autosaveName: autosaveName,
             contentAspectRatio: contentAspectRatio,
             isResizable: true,
-            onDidClose: onDidClose
+            onDidClose: onDidClose,
+            onCollapse: nil
         )
     }
 }
@@ -182,6 +189,10 @@ public struct PluginDefaults {
 
     public func set(_ value: String?, forKey key: String) {
         defaults.set(value, forKey: prefix + key)
+    }
+
+    public func object(forKey key: String) -> Any? {
+        defaults.object(forKey: prefix + key)
     }
 
     public func bool(forKey key: String) -> Bool {

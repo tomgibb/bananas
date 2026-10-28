@@ -33,7 +33,7 @@ Register compile-time plugins in `BuiltInPlugins.make()` and link the package fr
 | BananaDark | `BananaDark` | BananaApps → BananaDark (⇧⌘D) toggles After Dark-style CSS screensavers (signed-in only; Modules picks active savers; open state restored after sign-in; `plugin.bananadark.*`) |
 | BananaJam | `BananaJam` | BananaApps → BananaJam (⇧⌘J) toggles the groovebox window (signed-in only; open state restored after sign-in) |
 | BananaBrowse | `BananaBoat` | BananaApps → BananaBrowse 2.2 (⇧⌘N) toggles the HTML browser window |
-| BananaPeel | `BananaPeel` | BananaApps → BananaPeel (⇧⌘E) toggles a Mac OS 9 Control Strip (Friends + other plugins; hides when the app is inactive; `plugin.bananapeel.*`) |
+| BananaPeel | `BananaPeel` | BananaApps → BananaPeel (⇧⌘E) toggles a centered list palette or Mac OS 9 Control Strip (Friends + other plugins; signed-in only; first sign-in opens the palette; collapse docks to the strip; strip hides when the app is inactive; `plugin.bananapeel.*`) |
 
 ### BananaPublic (edit vs view)
 
@@ -53,7 +53,7 @@ BananaVista is a tiny postcard toy: ClassicUI shelf + left rail, floor popup (po
 
 BananaBrowse is the HTML browser window (BananaBoat package).
 
-BananaPeel is a Mac OS 9 Control Strip: BananaApps → BananaPeel (⇧⌘E) shows it only when `Resources/strip.png` is present (exact PNG pixel size, left-pinned). **Calibrate BananaPeel** appears in that menu only while `tom` is signed in and opens a full-screen hotspot editor; **P** copies Swift layout for pasting into `ControlStripLayout`. See `FACEPLATE.md` (`plugin.bananapeel.*`).
+BananaPeel is a launcher with two presentations. It waits for sign-in. The first signed-in session (no `plugin.bananapeel.presentation` / `stripVisible`) opens a centered **BananaPeel** list: icon and title for BananaChat plus every other plugin. The Platinum collapse widget docks that list to the existing left-edge Control Strip (`presentation=strip`); the strip handle returns to the list (Option-click keeps the OS 9 tab). BananaApps → BananaPeel (⇧⌘E) toggles whichever mode was last visible. The strip still shows only when `Resources/strip.png` is present (exact PNG pixel size, left-pinned) and hides when the app is inactive. **Calibrate BananaPeel** appears in that menu only while `tom` is signed in and opens a full-screen hotspot editor; **P** copies Swift layout for pasting into `ControlStripLayout`. See `FACEPLATE.md` (`plugin.bananapeel.*`).
 
 BananaSky looks up a US zip (Zippopotam, no key) and Open-Meteo (no key): current temperature, feels-like, sun or night, clouds, precip, rain, showers, snow, humidity, wind, sunrise and sunset, plus a 7-day high/low, precip total, and chance. The window is a fixed 520×248: current sky beside the GIF, seven days in a row underneath. Replace the 4:3 placeholder GIFs (160×120) in `Packages/BananaSky/Sources/BananaSky/Resources` (`clear.gif`, `partly-cloudy.gif`, `cloudy.gif`, `fog.gif`, `rain.gif`, `snow.gif`, `storm.gif`, `unknown.gif`). The last zip and forecast are cached under `plugin.bananasky.*` and shown again the next time the window opens. While the window is open, that zip refreshes quietly every hour; opening it later also refreshes when the cache is older than an hour.
 
