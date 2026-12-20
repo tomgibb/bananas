@@ -1,0 +1,12 @@
+---
+description: Bananas website pages live in the gibbyfresh site
+alwaysApply: true
+---
+
+# Bananas website
+
+The public Bananas pages are not in this repo. Edit them only here:
+
+`/Users/tomgibb/Desktop/dev/gibbyfresh/public/bananas`
+
+That directory is the page (`index.html`), its assets, and its fonts. Do not recreate the page inside this project.

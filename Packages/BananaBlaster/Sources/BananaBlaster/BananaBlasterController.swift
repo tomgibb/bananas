@@ -12,6 +12,8 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     private var scnView: SCNView?
     private var hud: HUDView?
     private var session: GameSession?
+    private var downloadView: ModelDownloadView?
+    private var downloadObserverID: UUID?
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
     private var hudTimer: Timer?
@@ -41,15 +43,28 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
 
     public override func viewDidLoad() {
         super.viewDidLoad()
-        buildGame()
+        // Hold Option while opening Banana Blaster, or set
+        // BANANABLASTER_FORCE_MODEL_DOWNLOAD=1, to run the download again.
+        let forceDownload = NSEvent.modifierFlags.contains(.option)
+            || ProcessInfo.processInfo.environment["BANANABLASTER_FORCE_MODEL_DOWNLOAD"] == "1"
+        if forceDownload {
+            ModelAssetStore.discardInstalledCopy()
+        }
+        if ModelAssetStore.isInstalled {
+            buildGame()
+        } else {
+            beginModelDownload()
+        }
     }
 
     public override func viewDidAppear() {
         super.viewDidAppear()
-        installMonitors()
-        installPowerObservers()
-        syncPlayback()
-        view.window?.makeFirstResponder(scnView)
+        if session != nil {
+            installMonitors()
+            installPowerObservers()
+            syncPlayback()
+            view.window?.makeFirstResponder(scnView)
+        }
     }
 
     public override func viewWillDisappear() {
@@ -64,6 +79,9 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
     }
 
     func tearDown() {
+        stopModelDownloadObserver()
+        downloadView?.removeFromSuperview()
+        downloadView = nil
         removeMonitors()
         removePowerObservers()
         hudTimer?.invalidate()
@@ -76,6 +94,47 @@ public final class BananaBlasterController: NSViewController, PluginContentContr
         scnView = nil
         hud = nil
         session = nil
+    }
+
+    private func beginModelDownload() {
+        let overlay = ModelDownloadView(frame: view.bounds)
+        overlay.autoresizingMask = [.width, .height]
+        overlay.onRetry = {
+            ModelAssetStore.shared.retryDownload()
+        }
+        view.addSubview(overlay)
+        downloadView = overlay
+
+        downloadObserverID = ModelAssetStore.shared.addObserver { [weak self] state in
+            guard let self else { return }
+            self.downloadView?.update(state: state)
+            if case .ready = state {
+                self.finishModelDownloadAndStartGame()
+            }
+        }
+        ModelAssetStore.shared.ensureInstalled()
+    }
+
+    private func stopModelDownloadObserver() {
+        if let id = downloadObserverID {
+            ModelAssetStore.shared.removeObserver(id)
+            downloadObserverID = nil
+        }
+    }
+
+    private func finishModelDownloadAndStartGame() {
+        guard session == nil else { return }
+        stopModelDownloadObserver()
+        downloadView?.removeFromSuperview()
+        downloadView = nil
+
+        buildGame()
+        if view.window != nil {
+            installMonitors()
+            installPowerObservers()
+            syncPlayback()
+            view.window?.makeFirstResponder(scnView)
+        }
     }
 
     private func buildGame() {

@@ -10,6 +10,7 @@ public final class BananaPeelPlugin: AppPlugin {
     public static let pluginID = "bananapeel"
     private static let stripVisibleKey = "stripVisible"
     private static let presentationKey = "presentation"
+    private static let legacyMigratedKey = "legacyStateMigrated"
     private static let paletteAutosaveName = "BananaPeel.Plain"
 
     private enum Presentation: String {
@@ -32,6 +33,7 @@ public final class BananaPeelPlugin: AppPlugin {
 
     public func activate(host: any PluginHost) {
         self.host = host
+        migrateLegacyState()
         restoreIfNeeded()
     }
 
@@ -81,29 +83,60 @@ public final class BananaPeelPlugin: AppPlugin {
     }
 
     private var presentation: Presentation {
-        if let raw = host?.defaults(forPluginID: metadata.id).string(forKey: Self.presentationKey),
-           let value = Presentation(rawValue: raw)
-        {
-            return value
-        }
-        return .palette
+        guard let name = signedInName,
+              let raw = host?.defaults(forPluginID: metadata.id).string(forKey: presentationKey(for: name)),
+              let value = Presentation(rawValue: raw)
+        else { return .palette }
+        return value
     }
 
-    private func restoreIfNeeded() {
-        guard let host, host.signedInUsername != nil else { return }
+    /// Peel open/closed state used to be one pair of keys for the whole Mac.
+    /// Attach that pair to whoever last signed in, then leave every other account alone.
+    private func migrateLegacyState() {
+        guard let host else { return }
         let defaults = host.defaults(forPluginID: metadata.id)
-        let hasPresentation = defaults.string(forKey: Self.presentationKey) != nil
-        let hasVisible = defaults.object(forKey: Self.stripVisibleKey) != nil
+        guard defaults.object(forKey: Self.legacyMigratedKey) == nil else { return }
+        let owner = UserDefaults.standard.string(forKey: "lastUsername") ?? ""
+        if !owner.isEmpty {
+            if let saved = defaults.string(forKey: Self.presentationKey) {
+                defaults.set(saved, forKey: presentationKey(for: owner))
+            }
+            if defaults.object(forKey: Self.stripVisibleKey) != nil {
+                defaults.set(defaults.bool(forKey: Self.stripVisibleKey), forKey: visibleKey(for: owner))
+            }
+        }
+        defaults.set(true, forKey: Self.legacyMigratedKey)
+    }
+
+    /// First sign-in for this account opens the palette. Later sessions restore
+    /// whatever that account last left open.
+    private func restoreIfNeeded() {
+        guard let host, let name = signedInName else { return }
+        let defaults = host.defaults(forPluginID: metadata.id)
+        let hasPresentation = defaults.string(forKey: presentationKey(for: name)) != nil
+        let hasVisible = defaults.object(forKey: visibleKey(for: name)) != nil
 
         if !hasPresentation && !hasVisible {
             setPresentation(.palette)
             showPalette()
-        } else if !hasPresentation && defaults.bool(forKey: Self.stripVisibleKey) {
+        } else if !hasPresentation && defaults.bool(forKey: visibleKey(for: name)) {
             setPresentation(.strip)
             showStrip()
-        } else if defaults.bool(forKey: Self.stripVisibleKey) {
+        } else if defaults.bool(forKey: visibleKey(for: name)) {
             showCurrentPresentation()
         }
+    }
+
+    private var signedInName: String? {
+        host?.signedInUsername?.rawValue
+    }
+
+    private func presentationKey(for username: String) -> String {
+        "\(Self.presentationKey).\(username)"
+    }
+
+    private func visibleKey(for username: String) -> String {
+        "\(Self.stripVisibleKey).\(username)"
     }
 
     private func togglePeel() {
@@ -271,11 +304,13 @@ public final class BananaPeelPlugin: AppPlugin {
     }
 
     private func setPresentation(_ presentation: Presentation) {
-        host?.defaults(forPluginID: metadata.id).set(presentation.rawValue, forKey: Self.presentationKey)
+        guard let name = signedInName else { return }
+        host?.defaults(forPluginID: metadata.id).set(presentation.rawValue, forKey: presentationKey(for: name))
     }
 
     private func setStripVisible(_ visible: Bool) {
-        host?.defaults(forPluginID: metadata.id).set(visible, forKey: Self.stripVisibleKey)
+        guard let name = signedInName else { return }
+        host?.defaults(forPluginID: metadata.id).set(visible, forKey: visibleKey(for: name))
     }
 }
 

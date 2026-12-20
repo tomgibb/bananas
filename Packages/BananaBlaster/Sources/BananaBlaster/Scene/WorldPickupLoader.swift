@@ -56,10 +56,11 @@ enum WorldPickupLoader {
         if pillFailed {
             return proceduralPill()
         }
-        guard let url =
-            Bundle.module.url(forResource: "pill", withExtension: "usdz", subdirectory: "Pickups")
-            ?? Bundle.module.url(forResource: "pill", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "pill",
+            withExtension: "usdz",
+            subdirectory: "Pickups"
+        ) else {
             pillFailed = true
             NSLog("BananaBlaster: pill.usdz missing — procedural fallback")
             return proceduralPill()
@@ -92,10 +93,11 @@ enum WorldPickupLoader {
         if fishFailed {
             return proceduralFish()
         }
-        guard let url =
-            Bundle.module.url(forResource: "model", withExtension: "obj", subdirectory: "Hazards/angler")
-            ?? Bundle.module.url(forResource: "model", withExtension: "obj")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "model",
+            withExtension: "obj",
+            subdirectory: "Hazards/angler"
+        ) else {
             fishFailed = true
             NSLog("BananaBlaster: angler model.obj missing — procedural fallback")
             return proceduralFish()
@@ -258,10 +260,11 @@ enum WorldPickupLoader {
         if croissantFailed {
             return proceduralCroissant()
         }
-        guard let url =
-            Bundle.module.url(forResource: "croissant", withExtension: "usdz", subdirectory: "Pickups")
-            ?? Bundle.module.url(forResource: "croissant", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "croissant",
+            withExtension: "usdz",
+            subdirectory: "Pickups"
+        ) else {
             croissantFailed = true
             NSLog("BananaBlaster: croissant.usdz missing — procedural fallback")
             return proceduralCroissant()
@@ -319,10 +322,11 @@ enum WorldPickupLoader {
         if coffeeFailed {
             return proceduralCoffeeMaker()
         }
-        guard let url =
-            Bundle.module.url(forResource: "coffeeMaker", withExtension: "usdz", subdirectory: "Pickups")
-            ?? Bundle.module.url(forResource: "coffeeMaker", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "coffeeMaker",
+            withExtension: "usdz",
+            subdirectory: "Pickups"
+        ) else {
             coffeeFailed = true
             NSLog("BananaBlaster: coffeeMaker.usdz missing — procedural fallback")
             return proceduralCoffeeMaker()
@@ -390,10 +394,11 @@ enum WorldPickupLoader {
         if hotDogFailed {
             return proceduralHotDog(name: "hotDog", targetLen: pickupLen)
         }
-        guard let url =
-            Bundle.module.url(forResource: "hotDog", withExtension: "usdz", subdirectory: "Pickups")
-            ?? Bundle.module.url(forResource: "hotDog", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "hotDog",
+            withExtension: "usdz",
+            subdirectory: "Pickups"
+        ) else {
             hotDogFailed = true
             NSLog("BananaBlaster: hotDog.usdz missing — procedural fallback")
             return proceduralHotDog(name: "hotDog", targetLen: pickupLen)
@@ -429,10 +434,11 @@ enum WorldPickupLoader {
         if hotDogFailed, hotDogTemplate == nil {
             return proceduralHotDog(name: "hotDogHull", targetLen: hullLen)
         }
-        guard let url =
-            Bundle.module.url(forResource: "hotDog", withExtension: "usdz", subdirectory: "Pickups")
-            ?? Bundle.module.url(forResource: "hotDog", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "hotDog",
+            withExtension: "usdz",
+            subdirectory: "Pickups"
+        ) else {
             return proceduralHotDog(name: "hotDogHull", targetLen: hullLen)
         }
         do {

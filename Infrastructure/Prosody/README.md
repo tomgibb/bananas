@@ -6,7 +6,7 @@ Do not deploy production from this stub yet. Milestone 9.
 
 Install Prosody from https://prosody.im/download/package_repository or Homebrew (`brew install prosody`). Then:
 
-1. Copy `prosody.cfg.lua` and `mod_require_whatevski.lua` into the Prosody config directory (`/opt/homebrew/etc/prosody/` on Apple Silicon Homebrew). Adjust `plugin_paths` if your config dir differs.
+1. Copy `prosody.cfg.lua`, `mod_require_whatevski.lua`, and `mod_welcome_buddy.lua` into the Prosody config directory (`/opt/homebrew/etc/prosody/` on Apple Silicon Homebrew). Adjust `plugin_paths` if your config dir differs.
 2. Restart Prosody.
 3. Create two accounts, for example:
    `prosodyctl register tom localhost 'a-local-password'`
@@ -21,4 +21,4 @@ Federation is toggled with `federation_enabled` in the Prosody config (`false` b
 
 ## Production sketch
 
-One Ubuntu LTS Droplet, packages.prosody.im, certbot + `prosodyctl --root cert import`, UFW 22/80/443/5222, snapshots. Deploy `buttle.me.cfg.lua` into `/etc/prosody/conf.d/` and `mod_require_whatevski.lua` into `/etc/prosody/modules/` (`plugin_paths = { "/etc/prosody/modules" }`). Recreate from this directory; do not rely on undocumented server state.
+One Ubuntu LTS Droplet, packages.prosody.im, certbot + `prosodyctl --root cert import`, UFW 22/80/443/5222, snapshots. Deploy `buttle.me.cfg.lua` into `/etc/prosody/conf.d/` and both `mod_require_whatevski.lua` and `mod_welcome_buddy.lua` into `/etc/prosody/modules/` (`plugin_paths = { "/etc/prosody/modules" }`). Recreate from this directory; do not rely on undocumented server state. `welcome_buddy = "tom"` mutual-subscribes every new account with Tom (account-only invites do not do this on their own).

@@ -4,7 +4,7 @@ One Prosody host. Federation (`s2s`) is controlled by `federation_enabled` in th
 
 | V1 | Mechanism |
 |---|---|
-| Accounts | Invite-only IBR (XEP-0445 preauth + XEP-0077); create via XEP-0050 `urn:xmpp:invite#invite` |
+| Accounts | Invite-only IBR (XEP-0445 preauth + XEP-0077); create via XEP-0050 `urn:xmpp:invite#invite`; `mod_welcome_buddy` mutual-subscribes new users with `tom` |
 | Roster / presence | RFC 6121 |
 | Messages | `type="chat"` |
 | Offline | `mod_offline` (not MAM) |

@@ -4,7 +4,7 @@
 -- Put certificates in /etc/prosody/certs/ (certbot / prosodyctl cert import).
 --
 -- Install this file under /etc/prosody/conf.d/ (or merge into prosody.cfg.lua).
--- Put mod_require_whatevski.lua in /etc/prosody/modules/.
+-- Put mod_require_whatevski.lua and mod_welcome_buddy.lua in /etc/prosody/modules/.
 
 admins = { "tom@buttle.me" }
 
@@ -30,7 +30,11 @@ modules_enabled = {
     "invites_adhoc";
     "invites_register";
     "require_whatevski";
+    "welcome_buddy";
 }
+
+-- New accounts always get a mutual roster subscription with this local user.
+welcome_buddy = "tom"
 
 modules_disabled = {}
 if not federation_enabled then

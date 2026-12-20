@@ -101,18 +101,10 @@ enum EnemyModelLoader {
         }
         if failed.contains(name) { return nil }
 
-        let usdz =
-            Bundle.module.url(forResource: name, withExtension: "usdz", subdirectory: "EnemyModels")
-            ?? Bundle.module.url(forResource: name, withExtension: "usdz")
-        let glb =
-            Bundle.module.url(forResource: name, withExtension: "glb", subdirectory: "EnemyModels")
-            ?? Bundle.module.url(forResource: name, withExtension: "glb")
-        let obj =
-            Bundle.module.url(forResource: name, withExtension: "obj", subdirectory: "EnemyModels")
-            ?? Bundle.module.url(forResource: name, withExtension: "obj")
-        let fbx =
-            Bundle.module.url(forResource: name, withExtension: "fbx", subdirectory: "EnemyModels")
-            ?? Bundle.module.url(forResource: name, withExtension: "fbx")
+        let usdz = ModelAssetStore.url(forResource: name, withExtension: "usdz", subdirectory: "EnemyModels")
+        let glb = ModelAssetStore.url(forResource: name, withExtension: "glb", subdirectory: "EnemyModels")
+        let obj = ModelAssetStore.url(forResource: name, withExtension: "obj", subdirectory: "EnemyModels")
+        let fbx = ModelAssetStore.url(forResource: name, withExtension: "fbx", subdirectory: "EnemyModels")
         guard let url = usdz ?? glb ?? obj ?? fbx else {
             failed.insert(name)
             return nil

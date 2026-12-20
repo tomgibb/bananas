@@ -221,7 +221,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A10000000000000000000042 /* Build configuration list for PBXProject "Bananas" */;
+			buildConfigurationList = A10000000000000000000042 /* Build configuration list for PBXProject "BananasOS" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -340,7 +340,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		A10000000000000000000060 /* Debug configuration for PBXProject "Bananas" */ = {
+		A10000000000000000000060 /* Debug configuration for PBXProject "BananasOS" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -359,7 +359,7 @@
 			};
 			name = Debug;
 		};
-		A10000000000000000000061 /* Release configuration for PBXProject "Bananas" */ = {
+		A10000000000000000000061 /* Release configuration for PBXProject "BananasOS" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -377,11 +377,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_APPICON_NAME = SplitIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 96WFKQ229T;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -395,7 +396,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redhooktech.bananas;
 				PRODUCT_NAME = Bananas;
@@ -411,11 +412,12 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = arm64;
-				ASSETCATALOG_COMPILER_APPICON_NAME = SplitIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 96WFKQ229T;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -429,7 +431,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.redhooktech.bananas;
 				PRODUCT_NAME = Bananas;
@@ -576,11 +578,11 @@
 			);
 			defaultConfigurationName = Release;
 		};
-		A10000000000000000000042 /* Build configuration list for PBXProject "Bananas" */ = {
+		A10000000000000000000042 /* Build configuration list for PBXProject "BananasOS" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				A10000000000000000000060 /* Debug configuration for PBXProject "Bananas" */,
-				A10000000000000000000061 /* Release configuration for PBXProject "Bananas" */,
+				A10000000000000000000060 /* Debug configuration for PBXProject "BananasOS" */,
+				A10000000000000000000061 /* Release configuration for PBXProject "BananasOS" */,
 			);
 			defaultConfigurationName = Release;
 		};

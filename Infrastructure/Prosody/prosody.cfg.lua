@@ -3,8 +3,8 @@
 -- c2s encryption is off here so localhost can run without certificates.
 -- Milestone 9 turns encryption back on with a real cert.
 --
--- Copy this file and mod_require_whatevski.lua into the Prosody config
--- directory (e.g. /opt/homebrew/etc/prosody/) so the plugin loads.
+-- Copy this file, mod_require_whatevski.lua, and mod_welcome_buddy.lua into
+-- the Prosody config directory (e.g. /opt/homebrew/etc/prosody/) so plugins load.
 
 admins = { }
 
@@ -30,7 +30,11 @@ modules_enabled = {
     "invites_adhoc";
     "invites_register";
     "require_whatevski";
+    "welcome_buddy";
 }
+
+-- New accounts always get a mutual roster subscription with this local user.
+welcome_buddy = "tom"
 
 modules_disabled = {}
 if not federation_enabled then

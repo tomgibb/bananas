@@ -20,10 +20,11 @@ enum BananaShotLoader {
         if failed {
             return proceduralFallback(scale: scale)
         }
-        guard let url =
-            Bundle.module.url(forResource: "banana_shot", withExtension: "usdz", subdirectory: "Projectiles")
-            ?? Bundle.module.url(forResource: "banana_shot", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "banana_shot",
+            withExtension: "usdz",
+            subdirectory: "Projectiles"
+        ) else {
             failed = true
             NSLog("BananaBlaster: banana_shot.usdz missing — procedural fallback")
             return proceduralFallback(scale: scale)

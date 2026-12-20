@@ -78,18 +78,18 @@ enum TankLoader {
             ensureHoverShadow(on: clone)
             return clone
         }
-        if let url = Bundle.module.url(
+        if let url = ModelAssetStore.url(
             forResource: "bananaBlaster",
             withExtension: "usdz",
             subdirectory: "TankModel"
-        ) ?? Bundle.module.url(forResource: "bananaBlaster", withExtension: "usdz") {
+        ) {
             return try loadUSDZ(url: url)
         }
-        if let url = Bundle.module.url(
+        if let url = ModelAssetStore.url(
             forResource: "banana_tank",
             withExtension: "obj",
             subdirectory: "TankModel"
-        ) ?? Bundle.module.url(forResource: "banana_tank", withExtension: "obj") {
+        ) {
             return try loadOBJ(url: url)
         }
         throw LoaderError.missingResource

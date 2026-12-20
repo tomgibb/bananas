@@ -1240,6 +1240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 pluginRegistry.sessionDidChange(signedIn: true)
                 refreshPluginMenu()
             }
+            await ensureWelcomeBuddy(for: username)
             await ensureDefaultAvatar(for: username)
         } catch {
             await MainActor.run {
@@ -1275,12 +1276,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 pluginRegistry.sessionDidChange(signedIn: true)
                 refreshPluginMenu()
             }
+            await ensureWelcomeBuddy(for: username)
             await ensureDefaultAvatar(for: username)
         } catch {
             await MainActor.run {
                 presentAccountError(error, title: "Could not create the account")
             }
         }
+    }
+
+    /// Prosody `mod_welcome_buddy` seeds Tom on register; this covers older
+    /// accounts and admin account-only invites that never got a roster contact.
+    private func ensureWelcomeBuddy(for username: Username) async {
+        guard username.rawValue != "tom", let tom = Username("tom") else { return }
+        for _ in 0..<20 {
+            if buddies.contains(where: { $0.username == tom }) { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard signedIn, signedInUsername == username else { return }
+        }
+        guard signedIn, signedInUsername == username else { return }
+        if buddies.contains(where: { $0.username == tom }) { return }
+        try? await messaging.addBuddy(username: tom)
     }
 
     /// If local + server vCard have no photo, fetch DiceBear glass and publish it.

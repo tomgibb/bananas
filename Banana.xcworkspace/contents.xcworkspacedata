@@ -2,7 +2,7 @@
 <Workspace
    version = "1.0">
    <FileRef
-      location = "group:App/Bananas/Bananas.xcodeproj">
+      location = "group:App/Bananas/BananasOS.xcodeproj">
    </FileRef>
    <FileRef
       location = "group:Packages/ClassicUI">

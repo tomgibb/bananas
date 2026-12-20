@@ -2129,10 +2129,11 @@ final class GameSession: NSObject, SCNSceneRendererDelegate {
 
     /// Legacy Meshy moon if `moonMap.jpg` is absent.
     private func makeMeshyPixelMoonFallback() -> SCNNode? {
-        guard let url =
-            Bundle.module.url(forResource: "pixelMoon", withExtension: "usdz", subdirectory: "Sky")
-            ?? Bundle.module.url(forResource: "pixelMoon", withExtension: "usdz")
-        else {
+        guard let url = ModelAssetStore.url(
+            forResource: "pixelMoon",
+            withExtension: "usdz",
+            subdirectory: "Sky"
+        ) else {
             NSLog("BananaBlaster: pixelMoon.usdz missing")
             return nil
         }

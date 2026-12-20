@@ -24,8 +24,9 @@ final class PluginMenuDispatcher: NSObject {
     ) {
         targets.removeAll()
 
-        if let existing = mainMenu.items.first(where: {
-            let title = $0.submenu?.title
+        // Skip the application menu. Its title is the app name, which is also "Bananas".
+        if let existing = mainMenu.items.dropFirst().first(where: { item in
+            let title = item.submenu?.title
             return title == "BananaApps" || title == "Bananas" || title == "Banana" || title == "Plugins"
         }) {
             mainMenu.removeItem(existing)

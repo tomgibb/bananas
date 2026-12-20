@@ -50,9 +50,11 @@ enum SpacemanLoader {
     }
 
     private static func loadUSDZ() -> SCNNode? {
-        let url =
-            Bundle.module.url(forResource: "spaceman", withExtension: "usdz", subdirectory: "OnFoot")
-            ?? Bundle.module.url(forResource: "spaceman", withExtension: "usdz")
+        let url = ModelAssetStore.url(
+            forResource: "spaceman",
+            withExtension: "usdz",
+            subdirectory: "OnFoot"
+        )
         guard let url else { return nil }
         do {
             // File is already Y-up from Blender — don't convert again.
