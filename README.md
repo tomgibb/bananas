@@ -1,6 +1,6 @@
 # Bananas
 
-Native macOS instant messenger for a closed circle of friends. Platinum Classic chrome, one-to-one chat over XMPP, and a BananaApps menu full of late-90s desk toys.
+Bananas is a personal project I built to recreate the joy of using my computer in 1998. It's a nonsensical macOS-ish environment with several apps inspired by old software (Reason, Battlezone, AIM, Kai's Power Tools, etc.), plus a half-baked social network, web browser, clock and MP3 player with visualizer. It's under active development whenever I think of something else I want to include.
 
 It's 1998 again. Enjoy yourself.
 
@@ -12,18 +12,12 @@ Friends install a notarized zip. This repository is the source.
 
 Source is available under the [PolyForm Strict License 1.0.0](LICENSE).
 
-## What it is
-
-Sign in, keep a friends list, double-click a buddy to chat. Presence, pictures, display names, away messages, and profile pages travel with the account. Registration is invite-only.
-
-The Mac app talks to one Prosody host (`buttle.me`). Messages persist locally in SQLite. Optional features load as compile-time plugins and show up under **BananaApps**.
-
 ## Requirements
 
 - macOS 14.6 or later
 - Apple Silicon
 - Xcode with the macOS 14 SDK (Swift tools 6.0)
-- Network access to `buttle.me` for a real sign-in
+- Network access to `buttle.me` to sign in
 
 Local Prosody is optional and only needed when you are working on the server. See [Infrastructure/Prosody/README.md](Infrastructure/Prosody/README.md).
 
@@ -35,47 +29,48 @@ Local Prosody is optional and only needed when you are working on the server. Se
 
 | Scheme | What it is |
 |---|---|
-| **Bananas** | The app: friends list, conversation windows, Classic chrome, BananaApps |
+| **Bananas** | The app |
 | **ClassicUIShowcase** | Chrome lab for the ClassicUI package |
 
 Xcode resolves Sparkle, GRDB, and XMPPFramework on first open. BananaScope links vendored libprojectM dylibs from `Packages/ProjectM`.
 
 ## Using the app
 
-- Double-click a buddy to open a conversation.
-- **BananaApps → BananaChat** holds picture, status, away, profile, and friends actions. **⇧⌘C** shows the friends list.
-- **Bananas → Invite a friend…** creates an invite token for a new account.
-- Credentials stay in the macOS Keychain. Chat history lives in `~/Library/Application Support/Banana/chat.sqlite`.
+- Check the **BananaApps** menu. That is where the apps live.
+- Sign in with an invite. **Bananas → Invite a friend…** creates a token for a new account.
+- Credentials stay in the macOS Keychain.
 - **Bananas → Check for Updates…** uses Sparkle against the public releases feed.
 
 ## BananaApps
 
-Toys and side features are plugins. The host owns window chrome; plugins fill the content. Details and the host API are in [Docs/plugins.md](Docs/plugins.md).
+Each BananaApp is a plugin. The host owns window chrome; plugins fill the content. Details and the host API are in [Docs/plugins.md](Docs/plugins.md).
 
-| App | Shortcut | What it does |
+| App | Shortcut | Inspired by / what it is |
 |---|---|---|
-| BananaChat | ⇧⌘C | Friends list and chat (core) |
-| BananaPlayer | ⇧⌘M | Shuffle audio from a folder |
+| BananaChat | ⇧⌘C | AIM-ish friends list, conversations, pictures, status, profile pages |
+| BananaPlayer | ⇧⌘M | MP3 player that shuffles audio from a folder |
 | BananaPublic | ⇧⌘P | Edit and publish your profile page |
 | BananaTime | ⇧⌘T | Desk clock, analog or LED |
 | BananaSky | ⇧⌘W | US zip-code forecast |
-| BananaScope | ⇧⌘S | Metal demoscene visualizer and MilkDrop |
+| BananaScope | ⇧⌘S | Visualizer: Metal demoscene effects and MilkDrop |
 | BananaDark | ⇧⌘D | After Dark–style screensavers |
 | Banana Blaster | ⇧⌘B | Battlezone 98–style banana tank assault |
-| BananaVista | ⇧⌘V | Floor, shapes, and a PNG postcard |
+| BananaVista | ⇧⌘V | Kai's Power Tools–ish floor, shapes, and a PNG postcard |
 | BananaWars | ⇧⌘R | Produce trading across a 31-day run |
-| BananaJam | ⇧⌘J | Groovebox and monophonic synth |
-| BananaBrowse | ⇧⌘N | HTML browser |
+| BananaJam | ⇧⌘J | Reason-ish groovebox and monophonic synth |
+| BananaBrowse | ⇧⌘N | Web browser |
 | BananaPeel | ⇧⌘E | Launcher palette or Control Strip |
 
-Viewing a profile page is core. Editing yours is BananaPublic.
+Viewing a profile page is part of BananaChat. Editing yours is BananaPublic.
 
 Banana Blaster downloads its 3D model pack on first launch. For local model work, set `BANANABLASTER_MODELS_DIR` to `Packages/BananaBlaster/ModelPack` in the scheme environment. See [Docs/distribution.md](Docs/distribution.md).
+
+The half-baked social network talks to one Prosody host (`buttle.me`). Conversation history stays on the Mac in `~/Library/Application Support/Banana/chat.sqlite`.
 
 ## Repository layout
 
 ```
-App/Bananas/          Mac app target, menus, chat UI, plugin host
+App/Bananas/          Mac app target, menus, BananaChat UI, plugin host
 Packages/             Local Swift packages
 Examples/             ClassicUIShowcase
 Infrastructure/       Prosody config and modules
@@ -84,11 +79,11 @@ Scripts/              Release upload helpers
 Vendor/               libprojectM sources used to rebuild ProjectM
 ```
 
-Core packages stay product-agnostic (`ChatCore`, `ChatXMPP`, `ClassicUI`). Plugin packages use the Banana names that appear in the app.
+Host packages keep internal names (`ChatCore`, `ChatXMPP`, `ClassicUI`). Plugin packages use the Banana names that appear in the app.
 
 ## Packages
 
-**Messenger**
+**Host**
 
 | Package | Role |
 |---|---|
