@@ -4,9 +4,13 @@ Native macOS instant messenger for a closed circle of friends. Platinum Classic 
 
 It's 1998 again. Enjoy yourself.
 
+Bananas is an independent creative project inspired by late-1990s computing culture. It is not affiliated with or endorsed by the developers of the software that inspired it.
+
 Friends install a notarized zip. This repository is the source.
 
 **Download:** [Bananas.zip](https://github.com/tomgibb/bananas-releases/releases/latest/download/Bananas.zip) · macOS 14.6 or later, Apple Silicon
+
+Source is available under the [PolyForm Strict License 1.0.0](LICENSE).
 
 ## What it is
 
@@ -156,6 +160,16 @@ Archive, notarize, zip, then run `Scripts/ship-bananas.sh`. Full steps are in [D
 | [Docs/xmpp.md](Docs/xmpp.md) | Protocol map and profile pages |
 | [Docs/distribution.md](Docs/distribution.md) | Notarize, Sparkle, model pack |
 | [Infrastructure/Prosody/README.md](Infrastructure/Prosody/README.md) | Local and production Prosody |
+
+## License
+
+Bananas is an independent creative project inspired by late-1990s computing culture. It is not affiliated with or endorsed by the developers of the software that inspired it.
+
+Original Bananas source is licensed under the [PolyForm Strict License 1.0.0](LICENSE). The source is available for inspection and security review. Redistribution and independent releases require the licensor's approval.
+
+PolyForm Strict also permits use for noncommercial purposes, personal study and hobby projects, and use by noncommercial organizations, as those terms define. It does not allow distributing the software or making changes or new works based on it.
+
+Third-party components keep their own licenses. See [NOTICE](NOTICE).
 
 ## Third-party
 

@@ -1,0 +1,27 @@
+Bananas
+Copyright 2026 tomgibb
+
+Bananas is an independent creative project inspired by late-1990s computing culture. It is not affiliated with or endorsed by the developers of the software that inspired it.
+
+Original Bananas source in this repository is licensed under the
+PolyForm Strict License 1.0.0. See LICENSE.
+
+Third-party components keep their own licenses:
+
+- libprojectM 4.1.7 — GNU Lesser General Public License v2.1
+  Packages/ProjectM/LICENSE.LGPL-2.1.txt
+  Packages/BananaScope/Sources/BananaScope/Resources/MilkDrop/
+
+- after-dark-css HTML and CSS — MIT License (Bryan Braun)
+  ChicagoFLF in that tree — SIL Open Font License
+  Images — copyright Berkeley Systems Inc.
+  Packages/BananaDark/Sources/BananaDark/after-dark/NOTICE.md
+
+- Readability — Apache License 2.0
+  Packages/BananaBoat/Sources/BananaBoat/Resources/Readability-LICENSE.md
+
+- ChicagoFLF used by ClassicUI — public domain
+  Packages/ClassicUI/Sources/ClassicUI/Resources/README.ChicagoFLF.txt
+
+- XMPPFramework, GRDB.swift, and Sparkle are resolved as Swift packages
+  and keep the licenses published by those projects.
